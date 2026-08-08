@@ -1,0 +1,229 @@
+{
+  "main": {
+    "id": "22ee79f1a6ce4c13",
+    "type": "split",
+    "children": [
+      {
+        "id": "e307318cfce3b873",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "c526f53106b908c7",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "wiki/summaries/003--doc-29a57cdb22.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "003--doc-29a57cdb22"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "89c540afc9f13bf7",
+    "type": "split",
+    "children": [
+      {
+        "id": "e7e6199efe9003e9",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "4bb2a2929fd73266",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
+            }
+          },
+          {
+            "id": "aaef71bd4bc1fdfd",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Search"
+            }
+          },
+          {
+            "id": "0ce11ef929ecd89b",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "96e86c6516ea12d3",
+    "type": "split",
+    "children": [
+      {
+        "id": "19731dce2592247d",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "bc55f7eabf0cf3af",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "wiki/summaries/003--doc-29a57cdb22.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks"
+            }
+          },
+          {
+            "id": "bd5a79a34dd6ae09",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "wiki/summaries/003--doc-29a57cdb22.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links"
+            }
+          },
+          {
+            "id": "36e41e36bc0334a3",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
+            }
+          },
+          {
+            "id": "b3e9d2059fad5e93",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "All properties"
+            }
+          },
+          {
+            "id": "f058976606b2589e",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "wiki/summaries/003--doc-29a57cdb22.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Open quick switcher": false,
+      "graph:Open graph view": false,
+      "canvas:Create new canvas": false,
+      "daily-notes:Open today's daily note": false,
+      "templates:Insert template": false,
+      "command-palette:Open command palette": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "c526f53106b908c7",
+  "lastOpenFiles": [
+    "wiki/sources/032--doc-69ac404d07.md",
+    "wiki/sources/031--doc-b6d484b457.md",
+    "wiki/sources/030--doc-314b8bf984.md",
+    "wiki/sources/029--doc-0917fcb3d9.md",
+    "wiki/sources/028--doc-00eb3d48f4.md",
+    "wiki/sources/027--doc-7b5d42255b.md",
+    "wiki/sources/026--doc-5a7e18aebf.md",
+    "wiki/sources/025--doc-9858316e19.md",
+    "wiki/concepts/claim-issues.md",
+    "wiki/concepts/claim-documents.md",
+    "raw/documents/065--doc-ada68fc063.md",
+    "wiki/concepts/claim-parties.md",
+    "wiki/concepts/claim-timeline.md",
+    "raw/documents/013--doc-27d83b6aac.md",
+    "raw/documents/010--doc-24cdf69328.md",
+    "wiki/sources/018--doc-71944d195c.md",
+    "wiki/reports/lint_20260807_233027.md",
+    "wiki/reports",
+    "wiki/summaries/067--doc-9441a14d9e.md",
+    "wiki/sources/067--doc-9441a14d9e.md",
+    "wiki/summaries/066--doc-c59a669883.md",
+    "wiki/sources/066--doc-c59a669883.md",
+    "wiki/summaries/065--doc-ada68fc063.md",
+    "wiki/sources/065--doc-ada68fc063.md",
+    "wiki/summaries/064--doc-c97290be8a.md",
+    "wiki/sources/064--doc-c97290be8a.md",
+    "wiki/summaries/063--doc-67e529d4c6.md",
+    "raw/documents",
+    "wiki/sources/images",
+    "wiki/summaries",
+    "wiki/sources",
+    "wiki/entities",
+    "wiki/concepts",
+    "wiki",
+    "raw"
+  ]
+}

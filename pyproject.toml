@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claim2wiki"
+version = "0.1.0"
+description = "Compile Wisedocs MLCR cases into isolated OpenKB wikis through NVIDIA NIM."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "datasets==5.0.1",
+    "markitdown[docx,pptx,xls,xlsx]==0.1.5",
+    "openkb[web] @ git+https://github.com/VectifyAI/OpenKB.git@ff54396e575ee6feb0113b631a34caa082b441cc",
+    "pydantic==2.13.4",
+    "PyMuPDF==1.28.0",
+    "PyYAML==6.0.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.0.3",
+    "ruff==0.9.7",
+]
+
+[project.scripts]
+claim2wiki = "claim2wiki.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "live_nim: calls the configured NVIDIA NIM endpoint",
+    "live_pilot: compiles and queries the selected MLCR pilot wiki",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]

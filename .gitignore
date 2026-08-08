@@ -1,0 +1,21 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+build/
+dist/
+*.egg-info/
+.claim2wiki-clean-backups/
+
+# OpenKB runtime and reproducible staging state. Generated wiki Markdown stays tracked.
+wikis/**/.openkb/
+wikis/**/.claim2wiki/
+wikis/**/.env
+wikis/**/raw/
+wikis/**/output/
+wikis/**/skills/
+wikis/**/wiki/.obsidian/
+wikis/_archive/

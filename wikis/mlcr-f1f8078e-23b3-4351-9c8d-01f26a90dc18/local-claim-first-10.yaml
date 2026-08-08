@@ -1,0 +1,12 @@
+version: 1
+documents:
+  - path: raw/documents/001.md
+  - path: raw/documents/002.md
+  - path: raw/documents/003.md
+  - path: raw/documents/004.md
+  - path: raw/documents/005.md
+  - path: raw/documents/006.md
+  - path: raw/documents/007.md
+  - path: raw/documents/008.md
+  - path: raw/documents/009.md
+  - path: raw/documents/010.md

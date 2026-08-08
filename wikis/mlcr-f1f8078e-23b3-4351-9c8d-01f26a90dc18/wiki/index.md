@@ -1,0 +1,105 @@
+# Knowledge Base Index
+
+## Documents
+- [[summaries/023]] (short) — Post-laminectomy day 2 discharge note with improved radicular symptoms and status.
+- [[summaries/022]] (short) — Post-laminectomy day 1 report showing improved symptoms and stable recovery.
+- [[summaries/021]] (short) — PACU note for post-laminectomy recovery with pain management and monitoring.
+- [[summaries/020]] (short) — Anesthesia intra-operative record for L4/L5 laminectomy and S1 hemilaminectomy.
+- [[summaries/019]] (short) — Operative report for L4-S1 decompression and discectomy.
+- [[summaries/018]] (short) — Pre-laminectomy anesthesia consult: high-risk airway due to morbid obesity.
+- [[summaries/017]] (short) — Pre-operative medical clearance for laminectomy with obesity noted as primary risk.
+- [[summaries/016]] (short) — Pre-operative lumbar spine X-ray findings for laminectomy planning.
+- [[summaries/015]] (short) — Spine surgeon confirms surgery for L5-S1 herniation after updated MRI findings.
+- [[summaries/014]] (short) — Pre-operative lumbar spine MRI shows bilateral L5-S1 foraminal disease progression.
+- [[summaries/013]] (short) — Neurosurgeon evaluation finds claimant surgical candidate for L5-S1 herniation.
+- [[summaries/012]] (short) — PT discharge summary for initial course of low back pain treatment.
+- [[summaries/011]] (short) — Second lumbar epidural steroid injection at L4-L5 with follow-up plan.
+- [[summaries/010]] (short) — Follow-up 4 weeks post first TFESI; partial relief, second injection planned.
+- [[summaries/009]] (short) — First right L5-S1 TFESI performed on 12/12/2022 to treat radicular pain.
+- [[summaries/008]] (short) — Initial pain management consultation assessing right L5-S1 radiculopathy.
+- [[summaries/007]] (short) — Physical therapy progress note at 4 weeks; lumbar spine functional limitations persist.
+- [[summaries/006]] (short) — Initial PT evaluation for low back pain and right radiculopathy.
+- [[summaries/005]] (short) — MRI confirms L5-S1 disc herniation with nerve root encroachment.
+- [[summaries/004]] (short) — Lumbar spine MRI findings post-injury: L5-S1 disc herniation with nerve encroachment.
+- [[summaries/003]] (short) — Initial occupational medicine evaluation of acute lumbar injury with radiculopathy after workplace lifting incident.
+- [[summaries/002]] (short) — Lumbar spine X-ray findings following acute workplace lifting injury.
+- [[summaries/001]] (short) — Emergency department visit for acute low back injury from workplace lifting.
+
+## Concepts
+- [[concepts/post-operative-pain-management]] — Pain management strategies and medications used in the postoperative period following spine surgery.
+- [[concepts/post-operative-vte-prophylaxis]] — Interventions to prevent venous thromboembolism following spine surgery.
+- [[concepts/post-laminectomy-recovery]] — Immediate and short-term clinical course following lumbar decompression surgery.
+- [[concepts/post-operative-orders-pacu]] — Post-operative orders initiated in the PACU following L4/L5 laminectomy and S1 hemilaminectomy.
+- [[concepts/complex-airway-management]] — Precautions taken for patients with anticipated difficult airway during anesthesia and recovery.
+- [[concepts/lumbar-laminectomy]] — Surgical procedure for lumbar disc herniation and foraminal stenosis, including post-operative day 1 recovery.
+- [[concepts/pre-diabetes]] — A metabolic state with elevated blood glucose not yet meeting diabetes criteria.
+- [[concepts/pre-operative-medical-clearance]] — Pre-operative medical clearance assessing fitness for planned spine surgery.
+- [[concepts/flexion-extension-views-for-stability]] — Flexion-extension X-ray views used to assess spinal segmental motion and dynamic instability.
+- [[concepts/degenerative-changes-in-lumbar-spine]] — Age-related structural changes in lumbar spine discs, joints, and bone.
+- [[concepts/preoperative-lumbar-spine-xray]] — Pre-operative x-ray of lumbar spine assessing stability and anatomy before laminectomy surgery.
+- [[concepts/new-left-l5-s1-foraminal-involvement]] — New left L5-S1 foraminal disc bulge with moderate stenosis, documented on pre-operative MRI.
+- [[concepts/pre-operative-mri-planning]] — Pre-operative MRI planning uses advanced imaging to guide surgical decisions on approach, levels, and pathology.
+- [[concepts/bilateral-l5-s1-foraminal-disease]] — Bilateral L5-S1 foraminal disease describes nerve root compression on both sides at L5-S1.
+- [[concepts/surgical-risks-from-morbid-obesity]] — Morbid obesity increases perioperative risks discussed during surgical planning and confirmed intraoperatively.
+- [[concepts/spine-surgery-candidacy]] — Determination that a patient meets clinical criteria for spine surgery after failing conservative management.
+- [[concepts/conservative-management]] — Non-surgical treatments for low back pain before considering spine surgery.
+- [[concepts/functional-capacity-assessment]] — Evaluation of physical abilities and limitations for work-related tasks.
+- [[concepts/physical-therapy]] — Physical therapy is a prescribed course of exercise and manual treatment for the claimant's lumbar spine injury.
+- [[concepts/fluoroscopic-guidance]] — Real-time X-ray technique used to guide needle placement during spinal interventions.
+- [[concepts/post-procedure-observation]] — Monitoring period after a medical intervention to assess complications and response.
+- [[concepts/transforaminal-epidural-steroid-injection]] — A minimally invasive injection of corticosteroid into the epidural space via the intervertebral foramen for radicular pain.
+- [[concepts/lumbar-epidural-steroid-injection]] — A lumbar epidural steroid injection delivers corticosteroid into the epidural space to reduce nerve root inflammation.
+- [[concepts/antalgic-gait]] — Antalgic gait is a limp adopted to avoid pain during walking.
+- [[concepts/mri-findings-and-diagnosis]] — MRI findings confirming disc herniations and nerve root compromise related to work injury.
+- [[concepts/lumbar-spine-mri]] — Imaging findings from the 10/10/2022 lumbar spine MRI confirming structural pathology.
+- [[concepts/work-status-and-fmla]] — Tracking work status and FMLA leave determinations for a lumbar spine injury claimant.
+- [[concepts/lumbar-exam-findings]] — Clinical observations and maneuvers used to evaluate lumbar spine pathology.
+- [[concepts/degenerative-disc-disease]] — Age-related disc changes found incidentally on imaging in an acute injury context.
+- [[concepts/right-lower-extremity-radiculopathy]] — Right lower extremity radiculopathy from L5-S1 disc herniation, managed surgically.
+- [[concepts/lumbar-spine-xray]] — Radiographic evaluation of the lumbar spine, typically AP and lateral views.
+- [[concepts/workplace-injury-claim]] — A formal claim for compensation after a workplace lifting injury on 09/22/2022.
+- [[concepts/morbid-obesity]] — Morbid obesity (BMI ≥ 40) as a key comorbidity affecting surgical risk, airway management, and post-operative monitoring in this lumbar surgery case.
+- [[concepts/low-back-pain]] — Low back pain is a symptom complex involving the lumbar spine, radiating to the lower extremities in this case.
+
+## Entities
+- [[entities/acetaminophen]] (medication) — A common analgesic and antipyretic medication used for pain management.
+- [[entities/docusate-sodium]] (medication) — Stool softener prescribed post-laminectomy to prevent constipation.
+- [[entities/iv-ketorolac]] (medication) — Non-opioid NSAID used for short-term post-surgical pain control.
+- [[entities/iv-acetaminophen]] (medication) — Intravenous acetaminophen used for post-operative pain management.
+- [[entities/sequential-compression-device]] (other) — A device used on the claimant's lower extremities to prevent deep vein thrombosis post-operatively.
+- [[entities/s1-hemilaminectomy]] (procedure) — A surgical procedure removing part of the S1 lamina to decompress a nerve root.
+- [[entities/right-lower-extremity-radiculopathy]] (diagnosis) — A specific named entity of type diagnosis.
+- [[entities/ondansetron]] (medication) — Anti-nausea medication administered IV to the claimant post-operatively.
+- [[entities/hydromorphone]] (medication) — Injectable opioid analgesic used for post-operative pain management.
+- [[entities/foley-catheter]] (other) — A urinary catheter used to drain the bladder during and after surgery.
+- [[entities/enoxaparin]] (medication) — Enoxaparin is a low-molecular-weight heparin used for post-operative VTE prophylaxis.
+- [[entities/cpap-device]] (other) — Positive airway pressure device ordered at bedside for OSA risk post-operatively.
+- [[entities/sugammadex]] (medication) — A medication used for neuromuscular blockade reversal during the claimant's laminectomy.
+- [[entities/rocuronium]] (medication) — A neuromuscular blocking agent used in anesthesia for the claimant's laminectomy.
+- [[entities/remifentanil]] (medication) — An opioid analgesic used for anesthesia maintenance in the claimant's laminectomy procedure.
+- [[entities/sevoflurane]] (medication) — Inhaled anesthetic used for maintenance of general anesthesia during laminectomy.
+- [[entities/succinylcholine]] (medication) — Succinylcholine, a depolarizing neuromuscular blocker used for rapid sequence induction.
+- [[entities/fentanyl]] (medication) — An opioid anesthetic agent used during laminectomy induction.
+- [[entities/propofol]] (medication) — An intravenous anesthetic agent used during the claimant's laminectomy procedure.
+- [[entities/lumbar-laminectomy]] (procedure) — Surgical decompression of lumbar lamina to relieve nerve root pressure.
+- [[entities/lumbar-spine-xray-procedure]] (procedure) — Pre-operative lumbar spine X-ray performed on 2023-04-17.
+- [[entities/morbid-obesity]] (diagnosis) — A diagnosis of morbid obesity affecting the claimant's surgical risk and perioperative management.
+- [[entities/lumber-laminectomy]] (procedure) — A laminectomy and hemilaminectomy procedure planned for the claimant's lumbar decompression.
+- [[entities/neurosurgery-spine-surgery]] (procedure) — Spine consultation services including surgical evaluation and lumbar decompression procedures.
+- [[entities/warehouse-worker-occupation]] (other) — The claimant's pre-injury occupation as a warehouse worker
+- [[entities/lidocaine]] (medication) — A local anesthetic used in lumbar epidural steroid injections.
+- [[entities/triamcinolone-acetonide]] (medication) — Corticosteroid medication used in lumbar epidural steroid injections.
+- [[entities/transforaminal-lumbar-epidural-steroid-injection]] (procedure) — An interventional pain management procedure treating lumbar radiculopathy via corticosteroid injection into the epidural space.
+- [[entities/pain-management]] (procedure) — Pain management specialty performing lumbar epidural steroid injections
+- [[entities/gabapentin]] (medication) — Gabapentin is a neuropathic pain medication prescribed throughout this spine surgery case.
+- [[entities/physical-therapy]] (procedure) — Conservative treatment modality for lumbar spine condition
+- [[entities/spine-surgery]] (procedure) — Spine surgery consultation, surgical planning, and post-operative PACU recovery.
+- [[entities/l5-s1-disc-herniation]] (diagnosis) — A herniated disc at L5-S1 causing severe foraminal stenosis and radiculopathy, confirmed on MRI.
+- [[entities/lumbar-spine-mri-scan]] (procedure) — Lumbar spine MRI scan used for pre-surgical planning of disc herniation.
+- [[entities/l4-l5-disc-protrusion]] (diagnosis) — A secondary structural finding at L4-L5 confirmed on imaging and addressed in surgical planning.
+- [[entities/ibuprofen]] (medication) — An NSAID for pain/inflammation, discontinued pre-operatively in this case.
+- [[entities/l5-s1-disc-narrowing]] (diagnosis) — Reduction in disc height at L5-S1, seen on imaging after acute workplace injury.
+- [[entities/methylprednisolone]] (medication) — Corticosteroid prescribed for acute low back pain with radiculopathy in MLCR case document 001.
+- [[entities/cyclobenzaprine]] (medication) — A muscle relaxant prescribed for acute muscle spasm in this case.
+
+## Explorations
