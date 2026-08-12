@@ -1,7 +1,0 @@
----
-sources: ["summaries/020.md"]
-type: "Medication"
-description: "An intravenous anesthetic agent used during the claimant's laminectomy procedure."
----
-
-[[entities/propofol]] is an intravenous anesthetic agent used for induction of general anesthesia. In this case, it was administered as part of the induction regimen for the claimant's L4/L5 laminectomy and S1 hemilaminectomy on June 24, 2023 [[sources/020#^src-020-s003]]. A dose of 200 mg of propofol was given intravenously after pre-oxygenation [[sources/020#^src-020-s003]]. This was combined with [[entities/fentanyl]] and [[entities/succinylcholine]] to facilitate endotracheal intubation [[sources/020#^src-020-s003]]. The use of propofol is a standard component of induction for general anesthesia and is documented in the intra-operative anesthesia record [[sources/020#^src-020-s003]]. This agent relates to the overarching surgical procedure ([[concepts/lumbar-laminectomy]]) performed under general anesthesia. The anesthetic management described in this document is part of the broader clinical course for the [[concepts/low-back-pain]] and [[concepts/right-lower-extremity-radiculopathy]] conditions that necessitated the surgery [[summaries/020]].

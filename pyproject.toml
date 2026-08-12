@@ -5,16 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "claim2wiki"
 version = "0.1.0"
-description = "Compile Wisedocs MLCR cases into isolated OpenKB wikis through NVIDIA NIM."
+description = "Compile claim files into isolated wikis with selectable LLM providers."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "datasets==5.0.1",
+    "azure-ai-documentintelligence>=1.0.2,<2",
+    "azure-ai-projects>=2.0.0,<3",
+    "azure-identity>=1.17,<2",
     "markitdown[docx,pptx,xls,xlsx]==0.1.5",
-    "openkb[web] @ git+https://github.com/VectifyAI/OpenKB.git@ff54396e575ee6feb0113b631a34caa082b441cc",
+    "openai==2.44.0",
     "pydantic==2.13.4",
+    "python-dotenv==1.2.2",
     "PyMuPDF==1.28.0",
     "PyYAML==6.0.3",
+    "streamlit==1.60.0",
+    "streamlit-pdf-viewer==0.0.29",
 ]
 
 [project.optional-dependencies]
@@ -33,8 +38,8 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 markers = [
+    "live_azure: calls configured Azure vision and Document Intelligence deployments",
     "live_nim: calls the configured NVIDIA NIM endpoint",
-    "live_pilot: compiles and queries the selected MLCR pilot wiki",
 ]
 
 [tool.ruff]

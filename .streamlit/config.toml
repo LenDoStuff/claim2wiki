@@ -1,0 +1,15 @@
+[server]
+maxUploadSize = 2048
+maxMessageSize = 2048
+
+[theme]
+base = "light"
+primaryColor = "#2563eb"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f4f6"
+textColor = "#111827"
+linkColor = "#1d4ed8"
+borderColor = "#d1d5db"
+showWidgetBorder = true
+baseRadius = "0.5rem"
+buttonRadius = "0.5rem"

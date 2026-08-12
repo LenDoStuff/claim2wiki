@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import pymupdf
 import pytest
 
-from claim2wiki.local_claims import (
+from claim2wiki.claims.manifests import load_local_manifest
+from claim2wiki.claims.models import (
     BriefEvent,
     BriefParty,
     CitedStatement,
@@ -14,16 +16,40 @@ from claim2wiki.local_claims import (
     ClaimSynthesisDraft,
     DocumentBrief,
     LocalClaimError,
-    LocalClaimPreprocessor,
     PartyKind,
     PromotedEventDraft,
     PromotedPartyDraft,
-    _remap_citations,
+)
+from claim2wiki.claims.preprocess import LocalClaimPreprocessor
+from claim2wiki.claims.sources import (
+    PDF_SOURCE_MAP_VERSION,
+    _extract_pdf,
     convert_local_document,
     create_source_blocks,
-    load_local_manifest,
-    resolve_claim_synthesis,
 )
+from claim2wiki.claims.synthesis import _remap_citations, resolve_claim_synthesis
+
+
+def _write_text_pdf(path: Path) -> None:
+    pdf = pymupdf.open()
+    texts = (
+        "The claimant described a workplace accident in extensive detail and explained "
+        "that the slippery entrance caused an immediate fall and a painful shoulder injury. "
+        "The attending physician documented persistent pain and recommended continued "
+        "treatment and restricted duties.",
+        "The employer confirmed that the incident was reported promptly and that several "
+        "coworkers witnessed the fall near the main entrance. The subsequent review recorded "
+        "further medical appointments and an ongoing assessment of work capacity and recovery "
+        "progress.",
+    )
+    for text in texts:
+        page = pdf.new_page(width=400, height=600)
+        remaining = page.insert_textbox(
+            pymupdf.Rect(72, 72, 300, 500), text, fontsize=11
+        )
+        assert remaining > 0
+    pdf.save(path)
+    pdf.close()
 
 
 def _manifest(tmp_path: Path, paths: list[str]) -> Path:
@@ -47,6 +73,36 @@ def test_manifest_preserves_order_and_assigns_stable_document_ids(tmp_path: Path
         item.document_id for item in second.documents
     ]
     assert all(item.document_id.startswith("doc-") for item in first.documents)
+
+
+def test_manifest_loads_optional_split_metadata_and_keeps_legacy_entries(tmp_path: Path):
+    (tmp_path / "first.txt").write_text("First document", encoding="utf-8")
+    (tmp_path / "second.txt").write_text("Second document", encoding="utf-8")
+    source_hash = "a" * 64
+    manifest_path = tmp_path / "claim.yaml"
+    manifest_path.write_text(
+        "version: 1\n"
+        "documents:\n"
+        "  - path: first.txt\n"
+        "    title: Reviewed First\n"
+        "    split_category: communications\n"
+        "    source_pages: {start: 1, end: 2}\n"
+        f"    combined_source_sha256: {source_hash}\n"
+        "    ocr_applied: true\n"
+        "  - path: second.txt\n",
+        encoding="utf-8",
+    )
+
+    manifest = load_local_manifest(manifest_path, "CLM-META")
+
+    first, second = manifest.documents
+    assert first.title == "Reviewed First"
+    assert first.split_category == "communications"
+    assert (first.source_page_start, first.source_page_end) == (1, 2)
+    assert first.combined_source_sha256 == source_hash
+    assert first.ocr_applied is True
+    assert second.title is None
+    assert second.split_category is None
 
 
 @pytest.mark.parametrize(
@@ -116,6 +172,72 @@ def test_pdf_with_insufficient_extractable_text_requires_ocr(tmp_path: Path):
     with pytest.raises(LocalClaimError, match="requires OCR"):
         preprocessor.preprocess(manifest)
     assert extractor.calls == []
+
+
+def test_pdf_extraction_maps_sentences_to_stable_line_rectangles(tmp_path: Path):
+    path = tmp_path / "report.pdf"
+    _write_text_pdf(path)
+
+    first = _extract_pdf(path, "report--doc-test")
+    second = _extract_pdf(path, "report--doc-test")
+
+    assert first == second
+    assert first.page_count == 2
+    assert [block.block_id for block in first.blocks] == [
+        "src-report--doc-test-s001",
+        "src-report--doc-test-s002",
+        "src-report--doc-test-s003",
+        "src-report--doc-test-s004",
+    ]
+    assert len(first.blocks[0].pdf_rects) > 1
+    assert {
+        rectangle.page for block in first.blocks[:2] for rectangle in block.pdf_rects
+    } == {1}
+    assert {
+        rectangle.page for block in first.blocks[2:] for rectangle in block.pdf_rects
+    } == {2}
+    assert all(
+        rectangle.width > 0 and rectangle.height > 0
+        for block in first.blocks
+        for rectangle in block.pdf_rects
+    )
+
+
+def test_legacy_pdf_checkpoint_rebuilds_without_invalidating_text_checkpoint(tmp_path: Path):
+    pdf_path = tmp_path / "report.pdf"
+    text_path = tmp_path / "letter.txt"
+    _write_text_pdf(pdf_path)
+    text_path.write_text("A sufficiently clear letter was sent to the claimant.", encoding="utf-8")
+    manifest_path = _manifest(tmp_path, ["report.pdf", "letter.txt"])
+    manifest = load_local_manifest(manifest_path, "CLM-PDF")
+    extractor = FakeDocumentExtractor()
+    preprocessor = LocalClaimPreprocessor(
+        tmp_path / "runtime", extractor, FakeSynthesizer()
+    )
+
+    first = preprocessor.preprocess(manifest)
+    pdf_document = first.documents[0]
+    assert pdf_document.record.pdf_map is not None
+    assert pdf_document.record.pdf_map.version == PDF_SOURCE_MAP_VERSION
+    source_text = pdf_document.source_markdown.read_text(encoding="utf-8")
+    assert "source_media_type: application/pdf" in source_text
+    assert "source_media_path: raw/originals/" in source_text
+    assert "source_map_path: raw/pdf-maps/" in source_text
+
+    record_path = (
+        tmp_path / "runtime" / "documents" / f"{pdf_document.record.document_id}.json"
+    )
+    legacy_record = json.loads(record_path.read_text(encoding="utf-8"))
+    legacy_record.pop("pdf_map")
+    record_path.write_text(json.dumps(legacy_record), encoding="utf-8")
+
+    rebuilt = preprocessor.preprocess(load_local_manifest(manifest_path, "CLM-PDF"))
+
+    assert extractor.calls == [
+        ("report.pdf", tuple(first.documents[0].record.source_block_ids), 4),
+        ("letter.txt", tuple(first.documents[1].record.source_block_ids), 1),
+        ("report.pdf", tuple(rebuilt.documents[0].record.source_block_ids), 4),
+    ]
 
 
 class FakeDocumentExtractor:
@@ -235,6 +357,44 @@ def test_preprocessor_reads_each_whole_document_once_and_reuses_checkpoints(tmp_
     assert after == originals
 
 
+def test_reviewed_title_is_authoritative_and_invalidates_document_checkpoint(tmp_path: Path):
+    document_path = tmp_path / "letter.txt"
+    document_path.write_text(
+        "The insurer sent a sufficiently detailed letter about the open claim.",
+        encoding="utf-8",
+    )
+    manifest_path = tmp_path / "claim.yaml"
+    manifest_path.write_text(
+        "version: 1\ndocuments:\n"
+        "  - path: letter.txt\n"
+        "    title: Reviewed Letter\n"
+        "    split_category: communications\n",
+        encoding="utf-8",
+    )
+    extractor = FakeDocumentExtractor()
+    preprocessor = LocalClaimPreprocessor(
+        tmp_path / "runtime",
+        extractor,
+        FakeSynthesizer(),
+    )
+
+    first = preprocessor.preprocess(load_local_manifest(manifest_path, "CLM-TITLE"))
+    second = preprocessor.preprocess(load_local_manifest(manifest_path, "CLM-TITLE"))
+    manifest_path.write_text(
+        "version: 1\ndocuments:\n"
+        "  - path: letter.txt\n"
+        "    title: Renamed Letter\n"
+        "    split_category: communications\n",
+        encoding="utf-8",
+    )
+    renamed = preprocessor.preprocess(load_local_manifest(manifest_path, "CLM-TITLE"))
+
+    assert first.documents[0].record.brief.title == "Reviewed Letter"
+    assert second.documents[0].record.brief.title == "Reviewed Letter"
+    assert renamed.documents[0].record.brief.title == "Renamed Letter"
+    assert [call[0] for call in extractor.calls] == ["letter.txt", "letter.txt"]
+
+
 def test_changed_document_rebuilds_one_brief_and_the_claim_synthesis(tmp_path: Path):
     report = tmp_path / "report.txt"
     letter = tmp_path / "letter.txt"
@@ -323,3 +483,23 @@ def test_model_citation_refs_allow_harmless_brackets_and_backticks():
     )
 
     assert brief.summary[0].citations == ["src-report-s001", "src-report-s002"]
+
+
+def test_model_citation_ranges_expand_to_exact_source_blocks():
+    brief = DocumentBrief(
+        document_type=ClaimDocumentType.EVIDENCE,
+        title="Report",
+        summary=[CitedStatement(text="Summary", citations=["[B0002]-[B0004]"])],
+    )
+
+    _remap_citations(
+        brief,
+        {f"B{index:04d}": f"src-report-s{index:03d}" for index in range(1, 6)},
+        "test brief",
+    )
+
+    assert brief.summary[0].citations == [
+        "src-report-s002",
+        "src-report-s003",
+        "src-report-s004",
+    ]

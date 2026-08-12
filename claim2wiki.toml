@@ -1,0 +1,14 @@
+[llm]
+# Supported values: "nim" or "azure"
+provider = "nim"
+
+[splitter]
+# Supported values: "nim" or "azure"
+provider = "nim"
+
+[ocr]
+# Supported values: "none" or "azure"
+provider = "none"
+
+[nim]
+model = "deepseek-ai/deepseek-v4-flash-0731"

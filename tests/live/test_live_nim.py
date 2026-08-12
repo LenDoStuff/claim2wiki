@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from claim2wiki.nim import NimSettings, check_nim
+from claim2wiki.ai import NimSettings, check_nim
 
 pytestmark = pytest.mark.live_nim
 
