@@ -1,0 +1,16 @@
+version: 1
+documents:
+  - path: documents/00_claim_file_index.pdf
+  - path: documents/01_fnol_and_broker_notice.pdf
+  - path: documents/02_policy_schedule_extract.pdf
+  - path: documents/03_fire_brigade_incident_report.pdf
+  - path: documents/04_adjuster_first_site_report.pdf
+  - path: documents/05_electrical_engineer_interim_report.pdf
+  - path: documents/06_lease_responsibility_extract.pdf
+  - path: documents/07_maintenance_service_records.pdf
+  - path: documents/08_restoration_contractor_estimate.pdf
+  - path: documents/09_damaged_stock_and_machinery_list.pdf
+  - path: documents/10_repair_invoice_progress_application.pdf
+  - path: documents/11_business_interruption_worksheet.pdf
+  - path: documents/12_witness_statements_pack.pdf
+  - path: documents/13_coverage_reservation_memo.pdf

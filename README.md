@@ -1,16 +1,9 @@
 # Claim2Wiki
 
-Claim2Wiki compiles each synthetic medical/insurance case from
-[Wisedocs MLCR](https://huggingface.co/datasets/Wisedocs/mlcr-dataset) into its
-own [OpenKB](https://github.com/VectifyAI/OpenKB) wiki. NVIDIA
-`deepseek-ai/deepseek-v4-flash-0731` is accessed through NVIDIA NIM's
-OpenAI-compatible endpoint with reasoning explicitly disabled.
-
-The default build is the smallest public case:
-`f1f8078e-23b3-4351-9c8d-01f26a90dc18` (67 source documents). Each
-`summary_file` becomes an independent OpenKB document inside that one case
-wiki. Questions, reference answers, and benchmark filler documents are
-deliberately excluded.
+Claim2Wiki turns one combined claim PDF, or a manifest of pre-separated claim
+documents, into a private claims-handler wiki. Text briefs and synthesis can use
+NVIDIA NIM or Azure AI Projects. Azure vision and Document Intelligence support
+image-based splitting and OCR.
 
 ## Setup
 
@@ -18,42 +11,111 @@ Python 3.12 is required.
 
 ```powershell
 uv sync --python 3.12 --extra dev
-uv run python scripts/copy_nim_env.py `
-  --source ..\GitHub\knowledge-agent\.env `
-  --target .env
+Copy-Item .env.example .env
 ```
 
-The copy helper selects only `nvidia_base_url` and `nvidia_api_key_ds4`, writes
-the target with restrictive permissions where supported, and never prints
-either value. Alternatively, copy `.env.example` to `.env` and fill it manually.
+Select each AI workload independently in `claim2wiki.toml`:
+
+```toml
+[llm]
+provider = "nim"       # "nim" or "azure"
+
+[splitter]
+provider = "azure"     # "nim" or "azure"
+
+[ocr]
+provider = "azure"     # "azure" or "none"
+
+[nim]
+model = "deepseek-ai/deepseek-v4-flash-0731"
+reasoning_effort = "low" # "low", "medium", or "high"
+```
+
+NIM uses `nvidia_base_url` and `nvidia_api_key_ds4` from `.env`. Azure uses
+`DefaultAzureCredential`; run `az login` locally or use managed identity in a
+deployment. Azure mode also reads:
+
+```dotenv
+azure_project_endpoint=https://<resource>.services.ai.azure.com/api/projects/<project>
+azure_llm_deployment=<text-model-deployment>
+azure_vision_deployment=<vision-model-deployment>
+azure_document_intelligence_endpoint=https://<resource>.cognitiveservices.azure.com
+```
+
+This example uses NIM for text briefs and synthesis, Azure vision for splitting,
+and Azure Document Intelligence for OCR. `CLAIM2WIKI_LLM_PROVIDER`,
+`CLAIM2WIKI_SPLITTER_PROVIDER`, `CLAIM2WIKI_OCR_PROVIDER`, and
+`CLAIM2WIKI_NIM_MODEL` override their TOML values.
 
 ## Commands
 
 ```powershell
 claim2wiki check
-claim2wiki cases
-claim2wiki build
-claim2wiki build --case <case-uuid>
-claim2wiki build --all
 claim2wiki build-local <manifest.yaml> --claim-id <stable-id>
-claim2wiki serve
+claim2wiki frontend --port 8502
 ```
 
-- `check` runs both the direct structured-output check (Responses when available,
-  Chat Completions JSON Schema otherwise) and the LiteLLM Chat Completions JSON
-  check used by OpenKB.
-- `cases` lists the ten case UUIDs and their document counts.
-- `build` compiles the 67-document pilot. `--case` selects one case and `--all`
-  builds every case sequentially. Compatibility checks are intentionally kept
-  in the explicit `check` command so transient Responses endpoint congestion
-  cannot block Chat-based OpenKB compilation.
-- `serve` starts the OpenKB Workbench at <http://127.0.0.1:7566/>.
+`check` validates the configured providers. `build-local` writes a normal,
+versionable vault under `wikis/`. `frontend` starts the five-page Streamlit app:
+Browse, Research, Upload, Import, and Export.
 
-## Local claim manifests
+**Research** answers questions or creates downloadable Markdown reports from one
+selected vault. It searches wiki views, follows their citations to exact source
+blocks, and exposes the source trail; research never modifies the vault.
 
-`build-local` creates a document-first claims-handler wiki from pre-separated
-files listed in a YAML manifest. Paths are relative to the manifest and their
-order is preserved throughout the wiki:
+## Combined PDF workflow
+
+Open **Upload**, enter a stable claim ID, and upload one PDF. Files
+that are empty, invalid, encrypted, larger than 500 MB, or longer than 2,000
+pages are rejected before cloud calls.
+
+The Azure splitter classifies rendered page images in five-page batches at 160
+DPI. The NIM splitter classifies locally extracted page text and stops on sparse
+or image-only pages. The review screen lets you add or remove boundaries and edit
+titles and categories; end pages are derived so the split cannot contain gaps or
+overlaps.
+
+Approval creates exact page-preserving PDFs and a version-1 `claim.yaml`.
+Sparse documents use Azure Document Intelligence `prebuilt-read` when `[ocr]` is
+set to `azure`. OCR output must preserve page count and contain sufficient text.
+The wiki build reports split, document, and synthesis progress and resumes from
+checkpoints after a failure. Each claim has a filesystem lease, so another claim
+can build concurrently while duplicate builds of the same claim are rejected.
+The latest `building`, `failed`, or `complete` state is stored under the claim
+workspace and shown in Upload after a reload.
+
+Re-uploading identical bytes under the same claim ID resumes the job. Reusing
+the ID with a different PDF is rejected. Upload state uses workspace schema v2:
+
+```text
+.claim2wiki/
+  claims/<claim-slug>/
+    claim.json
+    source/original.pdf
+    split/
+    exports/
+  vaults/<wiki-name>/
+    wiki/
+    raw/
+```
+
+Older `.claim2wiki/uploads/` and `.claim2wiki/wikis/` directories are ignored.
+
+## Export and import
+
+The **Export** page prepares a `.claim2wiki.zip` for the selected vault and
+defaults to the wiki most recently opened on **Browse**. The **Import** page
+restores a bundle and leaves a receipt with an explicit **Open wiki** link.
+
+Bundle schema v2 has two kinds: `claim` bundles contain the combined PDF,
+reviewed manifest, searchable splits, exact pre-OCR splits, wiki Markdown, and
+PDF maps; `vault` bundles contain the complete readable vault and PDF assets.
+Every member is SHA-256 verified. Credentials and transient build state are
+excluded, and version-1 bundles are rejected without being written.
+
+## Local manifests
+
+`build-local` accepts an ordered version-1 manifest:
 
 ```yaml
 version: 1
@@ -62,82 +124,51 @@ documents:
   - path: correspondence/insurer-letter.docx
 ```
 
+Each document produces a readable brief and selective cited notes directly from
+its original passages. An omission review checks for consequential dates, amounts,
+qualifications and conflicting accounts. The case editor chooses useful topics,
+rereads relevant original passages across documents, writes and reviews the selected
+articles, then writes the overview. All original text remains searchable; there is
+no mandatory entity or atomic-assertion extraction.
+
+The case wiki contains:
+
+- `index.md`
+- `concepts/claim-timeline.md`
+- `concepts/claim-parties.md`
+- `concepts/claim-issues.md`
+- `concepts/claim-documents.md`
+- `concepts/claim-topics.md` — selected case articles
+- `concepts/claim-changes.md` — changes in the most recent build
+- `articles/` — topics and selected party, event, asset or location articles
+- `summaries/`
+- `sources/`
+- `notes/` — your notes and corrections, preserved during rebuilds
+
+For PDFs, the original bytes and a sentence-coordinate map are stored under
+`raw/`. The frontend uses them to open and highlight exact source citations.
+Changed readings, article drafts, reviews and case synthesis are checkpointed under
+the vault's gitignored `.claim2wiki/` directory. Matching article inputs reuse their
+completed work. `raw/editorial/state.json` preserves article identities across
+rebuilds and travels with exported bundles. Browse lets you save notes and corrections
+separately from generated prose; these are preserved and exported with the wiki.
+
+See [the case wiki guide](docs/case-wiki.md) for the ontology, editorial rules,
+workflow and limits. Existing wikis adopt this workflow on their next rebuild.
+Older evidence graphs remain readable and importable; normal builds no longer
+generate them. Their format is documented in the [legacy graph guide](docs/knowledge-graph.md).
+
+Distinct claim IDs that normalize to the same wiki name are rejected. Rebuilds prepare and
+validate a temporary replacement before publishing; rendering failures preserve the last
+successful wiki. This needs temporary disk space for another copy of the vault. Older
+checkpoints are refreshed on the next build when their validation schema changes.
+
+## Development
+
 ```powershell
-claim2wiki build-local .\claims\example\claim.yaml --claim-id CLM-2026-001
+uv run pytest -q
+uv run ruff check src tests
 ```
 
-The output is written to `wikis/claim-v2-<claim-id>/`. Claim2Wiki first converts
-each logical document, assigns stable source-block anchors, and sends the whole
-document through one selective extraction call. That call produces one coherent
-document brief: a short summary, material facts, role-bearing parties, material
-events, questions, and actions. Source blocks are citation units only; they do
-not cause separate fact-extraction calls or wiki nodes.
-
-After every document brief is ready, one claim-level call compresses all briefs
-into the handler view. Only parties and events promoted by this whole-claim pass
-receive deterministic IDs. Their IDs are block anchors on the consolidated
-parties and timeline pages, not separate entity pages. The fixed wiki is:
-
-- `index.md` — handler overview and current position
-- `concepts/claim-timeline.md` — material events
-- `concepts/claim-parties.md` — material role-bearing parties
-- `concepts/claim-issues.md` — issues, recovery indicators, questions, and next actions
-- `concepts/claim-documents.md` — all documents grouped by broad type
-- `summaries/` — one coherent brief per logical document
-- `sources/` — derived source text with exact evidence anchors
-
-OpenKB initializes, serves, queries, and lints the vault, but `build-local` does
-not invoke OpenKB's expensive per-document concept/entity compiler. This avoids
-automatic page proliferation and keeps navigation stable as the claim grows. The four
-fixed views live under `concepts/` because that is an OpenKB Workbench-enumerated page
-type; they are managed consolidated views, not model-generated topic pages.
-Original manifest files are never modified. Document briefs and the claim
-synthesis are checkpointed under the KB's gitignored `.claim2wiki/` directory;
-changing one input regenerates one brief and then recomputes the whole-claim
-view from all current briefs.
-
-Documents are still assigned one broad type: `evidence`, `financial`,
-`correspondence`, or `administrative`. There are no document-type-specific
-prompts, hard entity quotas, fuzzy identity merging, legal subrogation decisions,
-or combined-PDF splitting. Recovery content is limited to documented indicators
-and open questions. PDFs with insufficient extractable text stop with an
-OCR-required error. The original remains the authoritative external file.
-
-Each knowledge base is written to `wikis/mlcr-<case-uuid>/`. Its source
-documents are staged independently under `raw/documents/`, then passed one at
-a time to the normal OpenKB ingestion command. Compilation concurrency remains
-one, so documents and cases are processed predictably and sequentially.
-
-OpenKB's hash registry is the build checkpoint. Registered documents are
-skipped on subsequent builds. When a document is not registered after a
-transient `429`, `529`, `503`, `504`, overload, connection, or timeout failure,
-Claim2Wiki stops advancing and retries that same document after 2, 5, and 15
-minutes. Permanent failures stop immediately, and exhausting the retries
-returns the failed document name. No separate progress database is maintained.
-
-Claim2Wiki launches the unchanged upstream OpenKB CLI and Workbench through a
-thin local bridge that adds NVIDIA's
-`chat_template_kwargs: {"thinking": false}` request flag. No OpenKB source is
-patched or vendored.
-
-Rendered MLCR source sentences receive deterministic Obsidian block IDs such as
-`^src-001-s001`. The same local bridge extends OpenKB's valid-link index so
-generated pages can retain direct citations such as
-`[[sources/001#^src-001-s001]]`; upstream OpenKB itself remains unchanged.
-
-Generated Markdown under `wiki/` is intended to be versioned. Raw inputs,
-Obsidian vault settings, and `.openkb` runtime state are
-deterministic/rebuildable and remain ignored. If an earlier one-file-per-case
-pilot is present, the next explicit build removes that registered aggregate
-through `openkb remove` before adding the individual documents.
-
-## Reproducibility and safety
-
-- Dataset: `Wisedocs/mlcr-dataset`, config `cases_summaries`, revision
-  `81e1e35d32ac1bbfe4ed0449de720d241f4a2e0f`.
-- OpenKB: commit `ff54396e575ee6feb0113b631a34caa082b441cc`.
-- The source dataset is synthetic and Apache-2.0 licensed.
-- Each wiki contains one case only and many case documents. No benchmark
-  question, answer, or filler row is requested by the loader.
-- No fallback LLM provider is configured. Rate-limit retries are bounded,
-  visible, and performed around individual OpenKB document ingestions.
+Restart Streamlit after changing imported application modules. Ingesting a new
+claim does not require clearing Streamlit or browser caches.

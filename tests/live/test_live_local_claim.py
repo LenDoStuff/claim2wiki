@@ -3,12 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from claim2wiki.local_claims import (
-    PartyKind,
-    load_local_manifest,
-    new_local_preprocessor,
-)
-from claim2wiki.nim import NimSettings
+from claim2wiki.ai import NimSettings
+from claim2wiki.claims.manifests import load_local_manifest
+from claim2wiki.claims.models import PartyKind
+from claim2wiki.claims.preprocess import new_local_preprocessor
 
 pytestmark = pytest.mark.live_nim
 

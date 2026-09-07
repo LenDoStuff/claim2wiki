@@ -9,9 +9,9 @@ build/
 dist/
 *.egg-info/
 .claim2wiki-clean-backups/
+/.claim2wiki/
 
-# OpenKB runtime and reproducible staging state. Generated wiki Markdown stays tracked.
-wikis/**/.openkb/
+# Reproducible staging state. Generated wiki Markdown stays tracked.
 wikis/**/.claim2wiki/
 wikis/**/.env
 wikis/**/raw/

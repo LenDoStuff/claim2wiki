@@ -1,0 +1,15 @@
+[llm]
+# Supported values: "nim" or "azure"
+provider = "nim"
+
+[splitter]
+# Supported values: "nim" or "azure"
+provider = "nim"
+
+[ocr]
+# Supported values: "none" or "azure"
+provider = "none"
+
+[nim]
+model = "moonshotai/kimi-k3"
+reasoning_effort = "low"
