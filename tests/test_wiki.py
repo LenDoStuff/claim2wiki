@@ -22,6 +22,16 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+@pytest.mark.parametrize("page", ["index.md", "sources/001.md"])
+def test_unreadable_vault_does_not_hide_healthy_claims(tmp_path: Path, caplog, page):
+    _make_vault(tmp_path, "claim-v2-healthy")
+    _make_vault(tmp_path, "claim-v2-unreadable")
+    (tmp_path / "wikis" / "claim-v2-unreadable" / "wiki" / page).write_bytes(b"\xff\xfe")
+
+    assert [vault.name for vault in discover_vaults(tmp_path)] == ["claim-v2-healthy"]
+    assert "Skipping unreadable wiki vault claim-v2-unreadable" in caplog.text
+
+
 def _make_vault(
     project_root: Path,
     name: str = "claim-v2-demo",
@@ -237,7 +247,7 @@ def test_renderer_converts_wikilinks_aliases_citations_and_missing_targets(tmp_p
     assert (
         "?wiki=claim-v2-demo&amp;page=sources%2F001&amp;block=src-001-s001#src-001-s001" in timeline
     )
-    assert ">001.md \\u00b7 block s001</a>" in timeline
+    assert ">001.md · passage s001</a>" in timeline
     assert '<span class="evidence-anchor" id="evt-one"></span>' in timeline
     assert (
         '<span class="evidence-anchor evidence-anchor--active" id="src-001-s001"></span>' in source

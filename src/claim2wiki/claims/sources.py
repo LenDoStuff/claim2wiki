@@ -20,7 +20,7 @@ from claim2wiki.claims.models import (
     SourceBlock,
 )
 
-PREPROCESS_SCHEMA_VERSION = 5
+PREPROCESS_SCHEMA_VERSION = 8
 PDF_SOURCE_MAP_VERSION = 1
 MAX_SOURCE_BLOCK_CHARS = 12_000
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+(?=[\"'(]*[A-Z0-9])")
@@ -96,6 +96,7 @@ def _line_rectangles(words: Sequence[_PdfWord], page_number: int) -> tuple[PdfRe
 def _extract_pdf(path: Path, wiki_stem: str) -> _PdfExtraction:
     pages: list[str] = []
     page_character_counts: list[int] = []
+    sparse_image_pages: list[int] = []
     extracted: list[tuple[str, tuple[PdfRectangle, ...]]] = []
     try:
         with pymupdf.open(str(path)) as pdf:
@@ -156,14 +157,17 @@ def _extract_pdf(path: Path, wiki_stem: str) -> _PdfExtraction:
                     if page_text
                     else f"## Page {page_number}"
                 )
-                page_character_counts.append(len(re.sub(r"\s+", "", page_text)))
+                character_count = len(re.sub(r"\s+", "", page_text))
+                page_character_counts.append(character_count)
+                if character_count < 40 and page.get_images(full=True):
+                    sparse_image_pages.append(page_number)
     except Exception as exc:
         raise LocalClaimError(f"Cannot extract PDF text from {path.name}") from exc
 
     total = sum(page_character_counts)
     sparse_pages = sum(count < 40 for count in page_character_counts)
     sparse_ratio = sparse_pages / len(page_character_counts) if page_character_counts else 1.0
-    if total < 100 or sparse_ratio > 0.8:
+    if total < 100 or sparse_ratio > 0.8 or sparse_image_pages:
         raise LocalClaimError(
             f"PDF {path.name!r} has insufficient extractable text and requires OCR "
             f"({total} non-whitespace characters; {sparse_ratio:.0%} sparse pages)"

@@ -47,6 +47,67 @@ def _bundle_bytes(members: dict[str, bytes], descriptor: dict[str, object]) -> b
     return stream.getvalue()
 
 
+def _vault_bundle(members: dict[str, bytes]) -> bytes:
+    return _bundle_bytes(members, {
+        "format": "claim2wiki-bundle",
+        "version": 2,
+        "kind": "vault",
+        "wiki_name": "audit-vault",
+        "files": {name: hashlib.sha256(data).hexdigest() for name, data in members.items()},
+    })
+
+
+@pytest.mark.parametrize("alias", [
+    "vault/wiki/./index.md",
+    "vault/wiki//index.md",
+    "vault/wiki/index.md.",
+    "vault/wiki/index.md ",
+    "vault/wiki/index.md:stream",
+    "vault/wiki/CON.md",
+])
+def test_bundle_rejects_path_aliases_before_writing(tmp_path: Path, alias: str):
+    bundle = _vault_bundle({"vault/wiki/index.md": b"# Expected\n", alias: b"# Alias\n"})
+    with pytest.raises(ClaimBundleError, match="Unsafe bundle path"):
+        import_claim_bundle(tmp_path, bundle)
+    assert not (tmp_path / ".claim2wiki").exists()
+
+
+@pytest.mark.parametrize("name", ["vault/wiki/index.md", "vault/wiki/sources/report.md"])
+@pytest.mark.parametrize("invalid", [b"\xff\xfeInvalid", b"# Truncated \xc3"])
+def test_bundle_rejects_invalid_markdown_before_writing(tmp_path: Path, name, invalid):
+    members = {"vault/wiki/index.md": b"# Valid index\n", name: invalid}
+    with pytest.raises(ClaimBundleError, match="UTF-8"):
+        import_claim_bundle(tmp_path, _vault_bundle(members))
+    assert not (tmp_path / ".claim2wiki").exists()
+
+
+def test_bundle_accepts_utf8_character_crossing_read_boundary(tmp_path: Path):
+    content = b"# " + b"a" * (1024 * 1024 - 3) + "ä\n".encode()
+    imported = import_claim_bundle(tmp_path, _vault_bundle({"vault/wiki/index.md": content}))
+    index = private_vaults_root(tmp_path) / imported.wiki_name / "wiki" / "index.md"
+    assert index.read_bytes() == content
+
+
+def test_invalid_evidence_graph_is_rejected_before_import(tmp_path: Path):
+    bundle = _vault_bundle({
+        "vault/wiki/index.md": b"# Claim\n",
+        "vault/raw/evidence/graph.json": b'{"schema_version": 999}',
+    })
+    with pytest.raises(ClaimBundleError, match="evidence graph is invalid"):
+        import_claim_bundle(tmp_path, bundle)
+    assert not (tmp_path / ".claim2wiki").exists()
+
+
+def test_invalid_editorial_state_is_rejected_before_import(tmp_path: Path):
+    bundle = _vault_bundle({
+        "vault/wiki/index.md": b"# Claim\n",
+        "vault/raw/editorial/state.json": b'{"schema_version": 999}',
+    })
+    with pytest.raises(ClaimBundleError, match="editorial state is invalid"):
+        import_claim_bundle(tmp_path, bundle)
+    assert not (tmp_path / ".claim2wiki").exists()
+
+
 def _make_exportable_claim(project_root: Path) -> tuple[str, bytes]:
     source = _pdf_bytes("Combined source")
     workspace = create_claim_workspace(project_root, "CLM-BUNDLE", source)

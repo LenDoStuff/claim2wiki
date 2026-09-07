@@ -28,6 +28,7 @@ provider = "azure"     # "azure" or "none"
 
 [nim]
 model = "deepseek-ai/deepseek-v4-flash-0731"
+reasoning_effort = "low" # "low", "medium", or "high"
 ```
 
 NIM uses `nvidia_base_url` and `nvidia_api_key_ds4` from `.env`. Azure uses
@@ -123,21 +124,44 @@ documents:
   - path: correspondence/insurer-letter.docx
 ```
 
-Each document produces one brief and one source page with stable evidence
-anchors. A claim-level synthesis creates the fixed handler views:
+Each document produces a readable brief and selective cited notes directly from
+its original passages. An omission review checks for consequential dates, amounts,
+qualifications and conflicting accounts. The case editor chooses useful topics,
+rereads relevant original passages across documents, writes and reviews the selected
+articles, then writes the overview. All original text remains searchable; there is
+no mandatory entity or atomic-assertion extraction.
+
+The case wiki contains:
 
 - `index.md`
 - `concepts/claim-timeline.md`
 - `concepts/claim-parties.md`
 - `concepts/claim-issues.md`
 - `concepts/claim-documents.md`
+- `concepts/claim-topics.md` — selected case articles
+- `concepts/claim-changes.md` — changes in the most recent build
+- `articles/` — topics and selected party, event, asset or location articles
 - `summaries/`
 - `sources/`
+- `notes/` — your notes and corrections, preserved during rebuilds
 
 For PDFs, the original bytes and a sentence-coordinate map are stored under
 `raw/`. The frontend uses them to open and highlight exact source citations.
-Changed documents and claim synthesis are checkpointed under the vault's
-gitignored `.claim2wiki/` directory.
+Changed readings, article drafts, reviews and case synthesis are checkpointed under
+the vault's gitignored `.claim2wiki/` directory. Matching article inputs reuse their
+completed work. `raw/editorial/state.json` preserves article identities across
+rebuilds and travels with exported bundles. Browse lets you save notes and corrections
+separately from generated prose; these are preserved and exported with the wiki.
+
+See [the case wiki guide](docs/case-wiki.md) for the ontology, editorial rules,
+workflow and limits. Existing wikis adopt this workflow on their next rebuild.
+Older evidence graphs remain readable and importable; normal builds no longer
+generate them. Their format is documented in the [legacy graph guide](docs/knowledge-graph.md).
+
+Distinct claim IDs that normalize to the same wiki name are rejected. Rebuilds prepare and
+validate a temporary replacement before publishing; rendering failures preserve the last
+successful wiki. This needs temporary disk space for another copy of the vault. Older
+checkpoints are refreshed on the next build when their validation schema changes.
 
 ## Development
 

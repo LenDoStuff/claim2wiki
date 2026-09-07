@@ -5,8 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from claim2wiki.claims.evidence_models import DocumentEvidence, EvidenceGraph
 
 
 class LocalClaimError(RuntimeError):
@@ -86,6 +89,58 @@ class CitedStatement(BaseModel):
 
     text: str = Field(min_length=1)
     citations: list[str] = Field(min_length=1)
+    origin: Literal["documented", "synthesis", "question"] = "documented"
+    attribution: str | None = None
+
+
+class TopicCandidate(CitedStatement):
+    title: str = Field(min_length=1)
+
+
+class ArticleTableRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cells: list[str] = Field(min_length=1)
+    citations: list[str] = Field(min_length=1)
+
+
+class ArticleSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1)
+    paragraphs: list[CitedStatement] = Field(default_factory=list)
+    highlights: list[CitedStatement] = Field(default_factory=list)
+    columns: list[str] = Field(default_factory=list)
+    rows: list[ArticleTableRow] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def valid_table(self) -> Self:
+        if bool(self.columns) != bool(self.rows) or any(
+            len(row.cells) != len(self.columns) for row in self.rows
+        ):
+            raise ValueError("A comparison table needs headings and equally sized cited rows")
+        if not (self.paragraphs or self.highlights or self.rows):
+            raise ValueError("Omit empty article sections")
+        return self
+
+
+class ArticlePlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    kind: Literal["topic", "party", "event", "asset", "location"] = "topic"
+    title: str = Field(min_length=1)
+    aliases: list[str] = Field(default_factory=list)
+    rationale: str = Field(min_length=1)
+    citations: list[str] = Field(min_length=1)
+    search_queries: list[str] = Field(default_factory=list, max_length=6)
+    related_keys: list[str] = Field(default_factory=list)
+
+
+class CaseArticleDraft(ArticlePlan):
+    sections: list[ArticleSection] = Field(min_length=1)
+
+
+class CaseArticle(CaseArticleDraft):
+    article_id: str = Field(pattern=r"^article-[0-9a-f]{10}$")
+    related_article_ids: list[str] = Field(default_factory=list)
 
 
 class BriefParty(BaseModel):
@@ -117,6 +172,8 @@ class DocumentBrief(BaseModel):
     events: list[BriefEvent] = Field(default_factory=list)
     open_questions: list[CitedStatement] = Field(default_factory=list)
     next_actions: list[CitedStatement] = Field(default_factory=list)
+    notes: list[CitedStatement] = Field(default_factory=list)
+    topic_candidates: list[TopicCandidate] = Field(default_factory=list)
 
 
 class PromotedPartyDraft(BaseModel):
@@ -136,6 +193,7 @@ class PromotedEventDraft(BaseModel):
     date: str | None = None
     significance: str = Field(min_length=1)
     citations: list[str] = Field(min_length=1)
+    aliases: list[str] = Field(default_factory=list)
 
 
 class ClaimSynthesisDraft(BaseModel):
@@ -149,6 +207,7 @@ class ClaimSynthesisDraft(BaseModel):
     recovery_considerations: list[CitedStatement] = Field(default_factory=list)
     open_questions: list[CitedStatement] = Field(default_factory=list)
     next_actions: list[CitedStatement] = Field(default_factory=list)
+    articles: list[CaseArticleDraft] = Field(default_factory=list)
 
 
 class PromotedParty(PromotedPartyDraft):
@@ -170,6 +229,7 @@ class ClaimSynthesis(BaseModel):
     recovery_considerations: list[CitedStatement]
     open_questions: list[CitedStatement]
     next_actions: list[CitedStatement]
+    articles: list[CaseArticle] = Field(default_factory=list)
 
 
 class PreprocessedDocumentRecord(BaseModel):
@@ -177,6 +237,7 @@ class PreprocessedDocumentRecord(BaseModel):
 
     schema_version: int
     model: str
+    editorial_fingerprint: str = ""
     claim_id: str
     document_id: str
     relative_path: str
@@ -185,6 +246,8 @@ class PreprocessedDocumentRecord(BaseModel):
     wiki_stem: str
     source_block_ids: list[str]
     pdf_map: PdfSourceMap | None = None
+    evidence: DocumentEvidence | None = None
+    source_blocks: list[SourceBlock] = Field(default_factory=list)
     brief: DocumentBrief
 
     @property
@@ -197,9 +260,28 @@ class ClaimSynthesisRecord(BaseModel):
 
     schema_version: int
     model: str
+    editorial_fingerprint: str = ""
     claim_id: str
     input_sha256: str
     synthesis: ClaimSynthesis
+
+
+class EditorialState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schema_version: Literal[1] = 1
+    claim_id: str
+    synthesis: ClaimSynthesis
+    documents: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def valid_links(self) -> Self:
+        articles = self.synthesis.articles
+        ids = {article.article_id for article in articles}
+        if len(ids) != len(articles) or any(
+            set(article.related_article_ids) - ids for article in articles
+        ):
+            raise ValueError("Saved articles have duplicate or unresolved identities")
+        return self
 
 
 @dataclass(frozen=True)
@@ -214,3 +296,15 @@ class PreprocessedClaim:
     manifest: LocalClaimManifest
     documents: tuple[PreprocessedDocument, ...]
     synthesis: ClaimSynthesis
+
+    @property
+    def evidence_graph(self) -> EvidenceGraph:
+        evidence = [document.record.evidence for document in self.documents
+                    if document.record.evidence is not None]
+        return EvidenceGraph(
+            claim_id=self.manifest.claim_id,
+            documents=[item.document for item in evidence],
+            blocks=[block for item in evidence for block in item.blocks],
+            entities=[entity for item in evidence for entity in item.entities],
+            assertions=[assertion for item in evidence for assertion in item.assertions],
+        )

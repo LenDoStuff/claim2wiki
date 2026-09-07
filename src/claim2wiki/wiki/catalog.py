@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
@@ -15,8 +16,9 @@ from claim2wiki.wiki.pdf import load_pdf_source
 
 SECTION_SPECS = (
     ("overview", "Overview"),
-    ("concepts", "Concepts / Handler Views"),
-    ("entities", "Entities"),
+    ("concepts", "Case guides"),
+    ("articles", "Case articles"),
+    ("entities", "People and organisations"),
     ("summaries", "Documents"),
     ("sources", "Sources"),
     ("reports", "Reports"),
@@ -25,6 +27,7 @@ SECTION_SPECS = (
 _SECTION_ORDER = {name: index for index, (name, _) in enumerate(SECTION_SPECS)}
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", re.DOTALL)
 _TITLE_RE = re.compile(r"(?m)^#\s+(.+?)\s*$")
+_LOGGER = logging.getLogger(__name__)
 
 
 def _display_name(target: str) -> str:
@@ -74,7 +77,7 @@ def parse_markdown(path: Path, *, target: str, section: str) -> WikiPage:
 
 def _page_specs(wiki_root: Path) -> list[tuple[Path, str, str]]:
     specs = [(wiki_root / "index.md", "index", "overview")]
-    for section in ("concepts", "entities", "summaries", "sources", "reports"):
+    for section in ("concepts", "articles", "entities", "summaries", "sources", "reports"):
         section_root = wiki_root / section
         if not section_root.is_dir():
             continue
@@ -148,7 +151,11 @@ def discover_vaults(project_root: Path) -> tuple[WikiVault, ...]:
         if path.is_dir() and path.resolve().is_relative_to(root)
     ]
     for vault_dir in sorted(candidates, key=priority):
-        vault = load_vault(vault_dir)
+        try:
+            vault = load_vault(vault_dir)
+        except (OSError, UnicodeError) as exc:
+            _LOGGER.warning("Skipping unreadable wiki vault %s: %s", vault_dir.name, exc)
+            continue
         if vault is not None:
             vaults.append(vault)
     return tuple(vaults)

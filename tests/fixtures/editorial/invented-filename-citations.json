@@ -1,0 +1,41 @@
+{
+  "description": "Synthetic case: article plan captured from the failed organisation probe on 2026-09-07.",
+  "plan": {
+    "key": "battery-charger-causation",
+    "kind": "topic",
+    "title": "Battery charger compliance and causation",
+    "aliases": [
+      "electrical-charger causation"
+    ],
+    "rationale": "The policy endorsement 7 requires fixed equipment, a dedicated breaker and 2 m clearance.  A contractor later used a temporary extension lead for overnight charging, potentially violating coverage limits.  Contradictory maintenance records document a 4 May 2026 replacement while an engineer observed older damage, raising policy compliance questions.",
+    "citations": [
+      "src-02-policy-schedule-extract--doc-16e700735a-s028",
+      "src-02-policy-schedule-extract--doc-16e700735a-s030",
+      "src-02-policy-schedule-extract--doc-16e700735a-s031",
+      "src-07-07_maintenance_service_records.pdf",
+      "src-05-05_electrical_engineer_interim_report.pdf"
+    ],
+    "search_queries": [
+      "battery charging equipment coverage",
+      "unapproved extension lead",
+      "charging 2m clearance"
+    ],
+    "related_keys": [
+      "fire-origin-causation"
+    ]
+  },
+  "source_passages": [
+    {
+      "ref": "src-02-policy-schedule-extract--doc-16e700735a-s028",
+      "text": "Endorsement 7 - battery charging warranty"
+    },
+    {
+      "ref": "src-02-policy-schedule-extract--doc-16e700735a-s030",
+      "text": "Temporary extension leads, multi-socket adapters, and unlabelled chargers are not permitted for overnight charging."
+    },
+    {
+      "ref": "src-02-policy-schedule-extract--doc-16e700735a-s031",
+      "text": "Breach of this warranty may restrict cover to the extent the breach caused or increased the loss, subject to applicable law."
+    }
+  ]
+}

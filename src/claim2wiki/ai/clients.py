@@ -150,6 +150,33 @@ class StructuredClient:
         self.retry_delays = tuple(retry_delays)
         self.sleeper = sleeper
         self._responses_supported: bool | None = None
+        self.last_metadata: dict[str, Any] = {}
+        self.last_response: str | None = None
+
+    @property
+    def cache_identity(self) -> dict[str, str]:
+        """Only non-secret settings that affect editorial output belong in checkpoints."""
+        identity = {"model": self.model}
+        if isinstance(self.settings, NimSettings):
+            identity["reasoning_effort"] = self.settings.reasoning_effort
+            identity["thinking"] = "false"
+        return identity
+
+    def _capture_response(self, response: Any, api: str) -> None:
+        usage = getattr(response, "usage", None)
+        self.last_metadata = {
+            "api": api, "response_id": getattr(response, "id", None),
+            "model": getattr(response, "model", self.api_model),
+            "usage": usage.model_dump(mode="json") if hasattr(usage, "model_dump") else None,
+        }
+        if api == "chat.completions":
+            self.last_response = response.choices[0].message.content
+            self.last_metadata["finish_reason"] = getattr(
+                response.choices[0], "finish_reason", None
+            )
+        else:
+            self.last_response = getattr(response, "output_text", None)
+            self.last_metadata["status"] = getattr(response, "status", None)
 
     @staticmethod
     def _is_not_found(exc: Exception) -> bool:
@@ -162,6 +189,8 @@ class StructuredClient:
         user: str,
         output_type: type[BaseModel],
     ) -> BaseModel:
+        self.last_metadata = {}
+        self.last_response = None
         messages = [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
@@ -173,6 +202,7 @@ class StructuredClient:
                     input=messages,
                     text_format=output_type,
                 )
+                self._capture_response(response, "responses")
                 if response.output_parsed is None:
                     raise AIServiceError("Azure LLM returned no structured output")
                 return response.output_parsed
@@ -182,9 +212,11 @@ class StructuredClient:
                         model=self.api_model,
                         input=messages,
                         text_format=output_type,
+                        reasoning={"effort": self.settings.reasoning_effort},
                         extra_body={"chat_template_kwargs": {"thinking": False}},
                     )
                     self._responses_supported = True
+                    self._capture_response(response, "responses")
                     if response.output_parsed is None:
                         raise AIServiceError("NIM returned no structured output")
                     return response.output_parsed
@@ -196,6 +228,7 @@ class StructuredClient:
             response = client.chat.completions.create(
                 model=self.api_model,
                 messages=messages,
+                reasoning_effort=self.settings.reasoning_effort,
                 response_format={
                     "type": "json_schema",
                     "json_schema": {
@@ -206,7 +239,8 @@ class StructuredClient:
                 },
                 extra_body={"chat_template_kwargs": {"thinking": False}},
             )
-        content = response.choices[0].message.content
+        self._capture_response(response, "chat.completions")
+        content = self.last_response
         if not content:
             raise AIServiceError("NIM returned empty Chat Completions JSON")
         return output_type.model_validate_json(content)

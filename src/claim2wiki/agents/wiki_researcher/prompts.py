@@ -42,7 +42,7 @@ def build_plan_prompt(
             "description": page.description[:300],
         }
         for page in vault.pages
-        if page.section in {"overview", "concepts", "summaries"}
+        if page.section in {"overview", "concepts", "articles", "entities", "summaries"}
     ]
     user = f"""Plan lexical searches for the question below. Use short factual keywords likely
 to occur in claim summaries or source documents. Return no more than

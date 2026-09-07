@@ -131,8 +131,16 @@ def materialize_reviewed_split(
             and all(document.path.is_file() for document in cached.documents)
             and cached.manifest_path.is_file()
         ):
-            _progress(progress, "materialize", len(items), len(items), "Using reviewed checkpoint")
-            return cached
+            try:
+                for document in cached.documents:
+                    validate_ocr_output(document.original_path, document.path)
+            except SplitterError:
+                pass
+            else:
+                _progress(
+                    progress, "materialize", len(items), len(items), "Using reviewed checkpoint"
+                )
+                return cached
 
     materialized: list[MaterializedDocument] = []
     failures: list[str] = []

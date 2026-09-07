@@ -143,7 +143,7 @@ def test_nim_model_environment_override_wins_over_toml(tmp_path: Path):
         encoding="utf-8",
     )
     (tmp_path / "claim2wiki.toml").write_text(
-        '[nim]\nmodel = "toml-model"\n',
+        '[nim]\nmodel = "toml-model"\nreasoning_effort = "low"\n',
         encoding="utf-8",
     )
 
@@ -153,6 +153,7 @@ def test_nim_model_environment_override_wins_over_toml(tmp_path: Path):
     )
 
     assert settings.model == "environment-model"
+    assert settings.reasoning_effort == "low"
 
 
 def test_nim_structured_client_falls_back_to_chat_json_schema(monkeypatch):
@@ -187,7 +188,36 @@ def test_nim_structured_client_falls_back_to_chat_json_schema(monkeypatch):
 
     assert parsed == _Answer(value="ok")
     assert chat_calls[0]["response_format"]["json_schema"]["strict"] is True
+    assert chat_calls[0]["reasoning_effort"] == "medium"
     assert chat_calls[0]["extra_body"] == {"chat_template_kwargs": {"thinking": False}}
+
+
+def test_invalid_provider_json_retains_response_metadata_without_credentials(monkeypatch):
+    from claim2wiki.ai.settings import AIServiceError
+
+    response = SimpleNamespace(
+        id="response-1", model="model", usage=None,
+        choices=[SimpleNamespace(message=SimpleNamespace(content='{"value":'),
+                                 finish_reason="length")],
+    )
+
+    @contextmanager
+    def open_fake(_settings):
+        yield SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: response,
+        )))
+
+    monkeypatch.setattr("claim2wiki.ai.clients.open_nim_client", open_fake)
+    client = StructuredClient(NimSettings(base_url="https://nim.example/v1", api_key="secret",
+                                          model="model", reasoning_effort="low"), retry_delays=())
+    client._responses_supported = False
+    with pytest.raises(AIServiceError):
+        client.parse(system="Return JSON", user="Evidence", output_type=_Answer, label="test")
+    assert client.last_response == '{"value":'
+    assert client.last_metadata["finish_reason"] == "length"
+    assert client.last_metadata["response_id"] == "response-1"
+    assert "secret" not in repr(client.cache_identity)
+    assert client.cache_identity["reasoning_effort"] == "low"
 
 
 def test_azure_structured_client_uses_project_openai_client(monkeypatch):

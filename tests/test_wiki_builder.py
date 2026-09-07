@@ -5,8 +5,11 @@ import json
 from pathlib import Path
 
 import pymupdf
+import pytest
 
 from claim2wiki.ai import NimSettings
+from claim2wiki.bundles import export_claim_bundle, import_claim_bundle
+from claim2wiki.claims.evidence_models import EvidenceGraph
 from claim2wiki.claims.models import (
     BriefEvent,
     BriefParty,
@@ -18,10 +21,11 @@ from claim2wiki.claims.models import (
     PartyKind,
     PromotedEventDraft,
     PromotedPartyDraft,
+    SourceBlock,
 )
-from claim2wiki.claims.preprocess import LocalClaimPreprocessor
 from claim2wiki.wiki.builder import WikiBuilder
 from claim2wiki.wiki.validation import find_broken_wikilinks
+from tests.fakes import make_preprocessor
 
 
 class FakeDocumentExtractor:
@@ -30,7 +34,8 @@ class FakeDocumentExtractor:
     def __init__(self):
         self.calls: list[str] = []
 
-    def __call__(self, *, claim_id, document, blocks):
+    def __call__(self, *, claim_id, document, evidence):
+        blocks = [SourceBlock(block.id, block.text) for block in evidence.blocks]
         self.calls.append(document.relative_path)
         citation = blocks[0].block_id
         text = " ".join(block.text for block in blocks)
@@ -145,7 +150,7 @@ def _builder(
     synthesizer: FakeSynthesizer,
 ):
     def preprocessor_factory(runtime_dir, _settings):
-        return LocalClaimPreprocessor(runtime_dir, extractor, synthesizer)
+        return make_preprocessor(runtime_dir, extractor, synthesizer)
 
     monkeypatch.setattr(
         "claim2wiki.wiki.builder.new_local_preprocessor",
@@ -190,7 +195,8 @@ def test_local_build_generates_fixed_handler_wiki(monkeypatch, tmp_path: Path):
     index = validation.overview_path.read_text(encoding="utf-8")
     assert "## Handler overview" in index
     assert "[[concepts/claim-timeline|Timeline]]" in index
-    assert "No automatic entity pages" in index
+    assert "[[concepts/claim-topics|Case articles]]" in index
+    assert "No automatic entity pages" not in index
     assert "[[sources/" in index
     parties = validation.parties_path.read_text(encoding="utf-8")
     assert "John Smith" in parties
@@ -212,6 +218,30 @@ def test_local_build_generates_fixed_handler_wiki(monkeypatch, tmp_path: Path):
     assert "[[concepts/claim-parties#^per-" in summary_text
 
     assert find_broken_wikilinks(validation.kb_dir / "wiki") == []
+
+
+def test_build_publishes_all_evidence_and_bundle_preserves_graph(monkeypatch, tmp_path: Path):
+    (tmp_path / "report.txt").write_text(
+        "First recorded fact.\n\nAnother recorded fact excluded from the brief.", encoding="utf-8"
+    )
+    builder = _builder(monkeypatch, tmp_path, FakeDocumentExtractor(), FakeSynthesizer())
+    result = builder.build_local(_manifest(tmp_path, ["report.txt"]), "CLM-KG")
+    graph = EvidenceGraph.model_validate_json(result.graph_path.read_text(encoding="utf-8"))
+    assert len(graph.assertions) == 2
+    text = result.evidence_path.read_text(encoding="utf-8")
+    assert "Another recorded fact excluded from the brief." in text
+    summary = result.summary_paths[0].read_text(encoding="utf-8")
+    assert "Another recorded fact excluded from the brief." not in summary
+    assert all(assertion.id in text for assertion in graph.assertions)
+    assert "[[concepts/claim-evidence|Evidence register]]" in result.overview_path.read_text(
+        encoding="utf-8"
+    )
+    bundle = export_claim_bundle(tmp_path, result.kb_dir.name)
+    imported = import_claim_bundle(tmp_path / "restored", bundle.read_bytes())
+    restored = tmp_path / "restored" / ".claim2wiki" / "vaults" / imported.wiki_name
+    restored_graph = restored / "raw" / "evidence" / "graph.json"
+    assert restored_graph.read_bytes() == result.graph_path.read_bytes()
+    assert find_broken_wikilinks(restored / "wiki") == []
 
 
 def test_repeated_build_reuses_both_model_checkpoints(monkeypatch, tmp_path: Path):
@@ -313,6 +343,32 @@ def test_local_build_never_persists_provider_secret(monkeypatch, tmp_path: Path)
     assert all("secret-test-key" not in path.read_text(encoding="utf-8") for path in text_files)
 
 
+def test_summary_does_not_link_an_ambiguous_party_alias(monkeypatch, tmp_path: Path):
+    (tmp_path / "report.txt").write_text("John Smith reported an incident.", encoding="utf-8")
+
+    class AliasExtractor(FakeDocumentExtractor):
+        def __call__(self, **kwargs):
+            brief = super().__call__(**kwargs)
+            brief.parties[0].label = "J. Smith"
+            return brief
+
+    class AliasSynthesizer(FakeSynthesizer):
+        def __call__(self, **kwargs):
+            draft = super().__call__(**kwargs)
+            draft.parties[0].aliases = ["J. Smith"]
+            draft.parties.append(PromotedPartyDraft(
+                kind=PartyKind.PERSON, canonical_label="Jane Smith", role="Witness",
+                aliases=["J. Smith"], citations=draft.parties[0].citations,
+            ))
+            return draft
+
+    builder = _builder(monkeypatch, tmp_path, AliasExtractor(), AliasSynthesizer())
+    result = builder.build_local(_manifest(tmp_path, ["report.txt"]), "CLM-ALIASES")
+    body = result.summary_paths[0].read_text(encoding="utf-8").split("## Used in this case")[0]
+    assert "**J. Smith**" in body
+    assert "concepts/claim-parties#^" not in body
+
+
 def test_preprocess_failure_happens_before_wiki_rendering(monkeypatch, tmp_path: Path):
     (tmp_path / "report.txt").write_text("Some claim evidence.", encoding="utf-8")
 
@@ -330,3 +386,139 @@ def test_preprocess_failure_happens_before_wiki_rendering(monkeypatch, tmp_path:
         raise AssertionError("preprocessing should fail")
 
     assert not (builder.local_kb_dir("clm-local-5") / "wiki").exists()
+
+
+def _vault_bytes(vault: Path, *, include_checkpoints: bool = False) -> dict[str, bytes]:
+    return {
+        path.relative_to(vault).as_posix(): path.read_bytes()
+        for path in vault.rglob("*")
+        if path.is_file()
+        and (include_checkpoints or ".claim2wiki" not in path.relative_to(vault).parts)
+    }
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_colliding_claim_ids_do_not_modify_existing_vault(monkeypatch, tmp_path: Path, legacy):
+    (tmp_path / "report.txt").write_text("Claim evidence.", encoding="utf-8")
+    extractor = FakeDocumentExtractor()
+    builder = _builder(monkeypatch, tmp_path, extractor, FakeSynthesizer())
+    manifest = _manifest(tmp_path, ["report.txt"])
+    original = builder.build_local(manifest, "CLM/001")
+    if legacy:
+        (original.kb_dir / ".claim2wiki" / "claim-identity.json").unlink()
+    before = _vault_bytes(original.kb_dir, include_checkpoints=True)
+
+    with pytest.raises(LocalClaimError, match="different"):
+        builder.build_local(manifest, "CLM-001")
+
+    assert _vault_bytes(original.kb_dir, include_checkpoints=True) == before
+    assert extractor.calls == ["report.txt"]
+
+
+def test_failed_first_build_reserves_its_claim_id(monkeypatch, tmp_path: Path):
+    (tmp_path / "report.txt").write_text("Claim evidence.", encoding="utf-8")
+
+    class FailingExtractor(FakeDocumentExtractor):
+        def __call__(self, **kwargs):
+            raise LocalClaimError("Extraction failed")
+
+    builder = _builder(monkeypatch, tmp_path, FailingExtractor(), FakeSynthesizer())
+    manifest = _manifest(tmp_path, ["report.txt"])
+    with pytest.raises(LocalClaimError, match="Extraction failed"):
+        builder.build_local(manifest, "CLM/001")
+    with pytest.raises(LocalClaimError, match="different"):
+        builder.build_local(manifest, "CLM-001")
+
+
+@pytest.mark.parametrize("failure", ["render", "validation", "publish"])
+def test_failed_rebuild_preserves_published_vault_and_can_resume(
+    monkeypatch, tmp_path: Path, failure
+):
+    _write_text_pdf(tmp_path / "report.pdf")
+    extractor = FakeDocumentExtractor()
+    builder = _builder(monkeypatch, tmp_path, extractor, FakeSynthesizer())
+    first = builder.build_local(_manifest(tmp_path, ["report.pdf"]), "CLM-REBUILD")
+    note = first.kb_dir / "wiki" / "reports" / "handler-note.md"
+    note.parent.mkdir()
+    note.write_text("# Handler note\nKeep this note.\n", encoding="utf-8")
+    before = _vault_bytes(first.kb_dir)
+    (tmp_path / "replacement.txt").write_text("Replacement claim evidence.", encoding="utf-8")
+    manifest = _manifest(tmp_path, ["replacement.txt"])
+
+    with monkeypatch.context() as failed:
+        if failure == "render":
+            def fail_render(*args):
+                raise OSError("Simulated write failure")
+            failed.setattr(WikiBuilder, "_render_timeline", fail_render)
+        elif failure == "validation":
+            failed.setattr(
+                "claim2wiki.wiki.builder.find_broken_wikilinks", lambda _: ["broken reference"]
+            )
+        else:
+            replace = Path.replace
+
+            def fail_publish(path, target):
+                if path.name == "replacement":
+                    raise OSError("Simulated publication failure")
+                return replace(path, target)
+            failed.setattr(Path, "replace", fail_publish)
+        with pytest.raises((OSError, LocalClaimError)):
+            builder.build_local(manifest, "CLM-REBUILD")
+
+    assert _vault_bytes(first.kb_dir) == before
+    assert find_broken_wikilinks(first.kb_dir / "wiki") == []
+    assert not list(builder.wikis_root.glob(".claim2wiki-build-*"))
+
+    rebuilt = builder.build_local(manifest, "CLM-REBUILD")
+    assert all(path.is_file() for path in rebuilt.source_paths)
+    assert not first.source_paths[0].exists()
+    assert not list((first.kb_dir / "raw" / "originals").glob("*.pdf"))
+    assert note.read_text(encoding="utf-8") == "# Handler note\nKeep this note.\n"
+    assert extractor.calls == ["report.pdf", "replacement.txt"]
+
+
+@pytest.mark.parametrize("same_date", [False, True])
+def test_summary_event_links_distinguish_occurrences(monkeypatch, tmp_path: Path, same_date):
+    for name in ("first.txt", "second.txt"):
+        (tmp_path / name).write_text("Inspection evidence.", encoding="utf-8")
+
+    class InspectionExtractor(FakeDocumentExtractor):
+        def __call__(self, **kwargs):
+            brief = super().__call__(**kwargs)
+            name = kwargs["document"].path.stem
+            brief.events = [BriefEvent(
+                label="Site inspection",
+                date="2026-01-01" if name == "first" or same_date else "2026-02-01",
+                significance=f"The {name} inspection account.",
+                citations=brief.summary[0].citations,
+            )]
+            return brief
+
+    class InspectionSynthesizer(FakeSynthesizer):
+        def __call__(self, **kwargs):
+            draft = super().__call__(**kwargs)
+            draft.timeline = [
+                PromotedEventDraft(
+                    canonical_label=event.label, date=event.date,
+                    significance=event.significance, citations=event.citations,
+                )
+                for document in kwargs["documents"] for event in document.record.brief.events
+            ]
+            return draft
+
+    builder = _builder(monkeypatch, tmp_path, InspectionExtractor(), InspectionSynthesizer())
+    result = builder.build_local(_manifest(tmp_path, ["first.txt", "second.txt"]), "CLM-EVENTS")
+    checkpoint = json.loads(
+        (result.kb_dir / ".claim2wiki" / "claim-synthesis.json").read_text(encoding="utf-8")
+    )
+    events = checkpoint["synthesis"]["timeline"]
+    assert len(events) == 2
+    for index, summary_path in enumerate(result.summary_paths):
+        text = summary_path.read_text(encoding="utf-8")
+        if same_date:
+            assert "concepts/claim-timeline#^" not in text.split("## Used in this case")[0]
+            assert events[index]["event_id"] in text
+            assert events[1 - index]["event_id"] not in text
+        else:
+            assert events[index]["event_id"] in text
+            assert events[1 - index]["event_id"] not in text

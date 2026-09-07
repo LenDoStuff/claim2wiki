@@ -17,6 +17,7 @@ BUNDLE_VERSION = 2
 MAX_BUNDLE_FILES = 100_000
 MAX_BUNDLE_BYTES = 2 * 1024 * 1024 * 1024
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_RESERVED_FILENAME_RE = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", re.I)
 
 
 class ClaimBundleError(RuntimeError):
@@ -34,7 +35,15 @@ def _safe_member(name: str) -> PurePosixPath:
     if "\\" in name or re.match(r"^[A-Za-z]:", name):
         raise ClaimBundleError(f"Unsafe bundle path: {name!r}")
     path = PurePosixPath(name)
-    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+    # PurePosixPath removes dot segments and repeated separators. Validate the
+    # original spelling, including Windows aliases, before that normalization.
+    if path.is_absolute() or any(
+        part in {"", ".", ".."}
+        or part.endswith((".", " "))
+        or re.search(r'[<>:"|?*\x00-\x1f]', part)
+        or _RESERVED_FILENAME_RE.fullmatch(part)
+        for part in name.split("/")
+    ):
         raise ClaimBundleError(f"Unsafe bundle path: {name!r}")
     return path
 

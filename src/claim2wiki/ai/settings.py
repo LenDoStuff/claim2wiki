@@ -6,7 +6,7 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, TypeAlias, TypeVar
+from typing import Literal, Mapping, TypeAlias, TypeVar
 
 from dotenv import dotenv_values
 
@@ -136,6 +136,7 @@ class NimSettings:
     base_url: str
     api_key: str = field(repr=False)
     model: str = DEFAULT_NIM_MODEL
+    reasoning_effort: Literal["low", "medium", "high"] = "medium"
 
     @classmethod
     def load(
@@ -146,6 +147,7 @@ class NimSettings:
     ) -> "NimSettings":
         process = os.environ if environ is None else environ
         values = dotenv_values(Path(env_path))
+        config = _load_config(env_path, config_path)
         base_url = _load_value(process, values, "nvidia_base_url")
         api_key = _load_value(process, values, "nvidia_api_key_ds4")
         model = _load_value(
@@ -154,7 +156,12 @@ class NimSettings:
             "CLAIM2WIKI_NIM_MODEL",
             "NVIDIA_NIM_MODEL",
             "nvidia_model",
-        ) or _section_value(_load_config(env_path, config_path), "nim", "model")
+        ) or _section_value(config, "nim", "model")
+        reasoning_effort = _section_value(config, "nim", "reasoning_effort") or "medium"
+        if reasoning_effort not in {"low", "medium", "high"}:
+            raise NimConfigurationError(
+                "claim2wiki.toml [nim] reasoning_effort must be 'low', 'medium', or 'high'"
+            )
         missing = [
             name
             for name, value in (
@@ -171,6 +178,7 @@ class NimSettings:
             base_url=base_url.rstrip("/"),
             api_key=api_key,
             model=model or DEFAULT_NIM_MODEL,
+            reasoning_effort=reasoning_effort,
         )
 
 

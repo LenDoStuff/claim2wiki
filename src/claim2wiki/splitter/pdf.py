@@ -175,6 +175,16 @@ def validate_ocr_output(original: Path, searchable: Path) -> None:
         )
     total = sum(page.character_count for page in searchable_info.pages)
     sparse = sum(page.is_sparse for page in searchable_info.pages)
+    missing_pages = [
+        before.page_number
+        for before, after in zip(original_info.pages, searchable_info.pages, strict=True)
+        if after.is_sparse and (not before.is_sparse or before.image_count > 0)
+    ]
+    if missing_pages:
+        raise SplitterError(
+            f"OCR output for {original.name!r} still has insufficient extractable text "
+            "on page(s): " + ", ".join(map(str, missing_pages))
+        )
     if total < 100 or sparse / searchable_info.page_count > 0.8:
         raise SplitterError(
             f"OCR output for {original.name!r} still has insufficient extractable text"

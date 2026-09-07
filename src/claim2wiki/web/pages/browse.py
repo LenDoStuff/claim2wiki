@@ -22,6 +22,7 @@ from claim2wiki.wiki.markdown import (
     render_wiki_markdown,
 )
 from claim2wiki.wiki.models import WikiPage, WikiVault
+from claim2wiki.wiki.notes import read_note, save_note
 from claim2wiki.wiki.pdf import pdf_annotations
 
 with warnings.catch_warnings():
@@ -78,12 +79,12 @@ def _sidebar(
             "Claim2Wiki</div>",
             unsafe_allow_html=True,
         )
-        st.caption("Claims knowledge browser")
+        st.caption("Read and explore your case")
         selected = _vault_selector(vaults, selected)
         st.session_state["active_wiki"] = selected.name
         st.divider()
         query = st.text_input(
-            "Search this wiki",
+            "Search this case",
             placeholder="Search facts, documents, parties…",
             key="wiki_search",
         )
@@ -126,7 +127,7 @@ def _article_header(vault: WikiVault, page: WikiPage) -> None:
         unsafe_allow_html=True,
     )
     st.title(page.title)
-    if page.description:
+    if page.description and page.section != "articles":
         st.markdown(
             f'<div class="c2w-description">{html.escape(page.description)}</div>',
             unsafe_allow_html=True,
@@ -221,9 +222,21 @@ def render_browse_page(project_root: Path) -> None:
         st.markdown(article, unsafe_allow_html=True)
     else:
         st.info("This page has no article content.")
+    with st.expander("Your notes and corrections"):
+        st.caption("Saved with this case and preserved when the wiki is rebuilt. "
+                   "Your notes are separate from generated text and source evidence.")
+        with st.form(f"note::{selected.name}::{page.target}"):
+            note = st.text_area("Notes", value=read_note(selected, page), height=150)
+            if st.form_submit_button("Save notes"):
+                try:
+                    save_note(selected, page, note)
+                except (OSError, ValueError) as exc:
+                    st.error(f"Notes could not be saved: {exc}")
+                else:
+                    st.success("Notes saved.")
     st.markdown(
-        '<div class="c2w-footer">Generated Markdown is displayed read-only. '
-        "Claim2Wiki never modifies source vaults from this interface.</div>",
+        '<div class="c2w-footer">Follow a citation to check the original source. '
+        "Generated articles and your notes are kept separately.</div>",
         unsafe_allow_html=True,
     )
 

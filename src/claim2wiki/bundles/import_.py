@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import io
 import json
@@ -23,8 +24,9 @@ from claim2wiki.bundles.format import (
     _safe_member,
     _safe_vault_name,
 )
+from claim2wiki.claims.evidence_models import EvidenceGraph
 from claim2wiki.claims.manifests import load_local_manifest, slug
-from claim2wiki.claims.models import LocalClaimError
+from claim2wiki.claims.models import EditorialState, LocalClaimError
 from claim2wiki.ingestion.workspace import (
     complete_claim_workspace,
     create_claim_workspace,
@@ -141,6 +143,9 @@ def _member_target(
         root = import_root.resolve()
     elif path.parts[0] == "vault":
         allowed = (
+            name == "vault/raw/evidence/graph.json"
+            or name == "vault/raw/editorial/state.json"
+            or
             len(path.parts) >= 3
             and path.parts[1] == "wiki"
             or (
@@ -244,14 +249,46 @@ def import_claim_bundle(
             )
             is not None
         }
+        if len({str(target).casefold() for target in targets.values()}) != len(targets):
+            raise ClaimBundleError("Claim bundle contains duplicate destination paths")
         for name, expected_hash in file_hashes.items():
             digest = hashlib.sha256()
-            with archive.open(name) as member:
-                for chunk in iter(lambda: member.read(1024 * 1024), b""):
-                    digest.update(chunk)
+            decoder = (
+                codecs.getincrementaldecoder("utf-8")()
+                if name.startswith("vault/wiki/") and name.casefold().endswith(".md")
+                else None
+            )
+            try:
+                with archive.open(name) as member:
+                    for chunk in iter(lambda: member.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                        if decoder is not None:
+                            decoder.decode(chunk)
+                if decoder is not None:
+                    decoder.decode(b"", final=True)
+            except UnicodeDecodeError as exc:
+                raise ClaimBundleError(f"Bundle Markdown is not valid UTF-8: {name}") from exc
             if digest.hexdigest() != expected_hash:
                 raise ClaimBundleError(f"Bundle file failed integrity validation: {name}")
         source_data = None
+        if "vault/raw/editorial/state.json" in member_names:
+            try:
+                state = EditorialState.model_validate_json(
+                    archive.read("vault/raw/editorial/state.json")
+                )
+                if kind == "claim" and state.claim_id != descriptor["claim_id"]:
+                    raise ValueError("Editorial state belongs to a different claim")
+            except ValueError as exc:
+                raise ClaimBundleError(f"Bundle editorial state is invalid: {exc}") from exc
+        if "vault/raw/evidence/graph.json" in member_names:
+            try:
+                graph = EvidenceGraph.model_validate_json(
+                    archive.read("vault/raw/evidence/graph.json")
+                )
+                if kind == "claim" and graph.claim_id != descriptor["claim_id"]:
+                    raise ValueError("Evidence graph belongs to a different claim")
+            except ValueError as exc:
+                raise ClaimBundleError(f"Bundle evidence graph is invalid: {exc}") from exc
         if kind == "claim":
             source_data = archive.read("claim/source/original.pdf")
             if hashlib.sha256(source_data).hexdigest() != descriptor["source_sha256"]:

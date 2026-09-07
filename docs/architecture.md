@@ -6,7 +6,7 @@ quick-start; this file describes ownership, data flow, checkpoints, and trust bo
 ## Purpose
 
 Claim2Wiki turns one combined claim PDF, or an existing path-based claim manifest, into a
-read-only Markdown wiki. The generated wiki keeps citations connected to exact source blocks and,
+readable Markdown wiki with separately saved operator notes. The generated wiki keeps citations connected to exact source blocks and,
 for PDFs, to page coordinates in the original document.
 
 The application is local and single-operator. Cloud calls are limited to configured AI providers;
@@ -104,8 +104,10 @@ OCR status.
 
 Documents with insufficient extracted text are sent to Azure Document Intelligence
 `prebuilt-read` when OCR is enabled. The exact pre-OCR split is retained. A searchable derivative
-is accepted only when it has the same page count and now satisfies extraction requirements;
-otherwise the build stops and identifies the affected document.
+is accepted only when it has the same page count and now satisfies extraction requirements.
+Each sparse image page must become readable, and previously readable pages must retain
+extractable text. Original blank separator pages may remain blank. Reviewed checkpoints undergo
+the same validation before reuse; otherwise the document is prepared again or the build stops.
 
 ## Claim preprocessing
 
@@ -116,42 +118,79 @@ converted locally before source blocks are created.
 Each source block has a deterministic ID. PDF blocks also carry page rectangles, allowing wiki
 citations to highlight the corresponding source text in the embedded viewer.
 
-Preprocessing has two model stages:
+The default workflow uses `SelectiveDocumentReader` and `CaseEditor`:
 
-1. one structured brief per complete document; and
-2. one whole-claim synthesis over the ordered briefs.
+1. write a document brief and selective cited notes directly from original passages;
+2. reread the originals to check for consequential omissions;
+3. organise key parties, timeline entries and optional case articles;
+4. retrieve each article's seeds, neighboring context and lexical matches across all sources;
+5. write and review each article against those original passages; and
+6. write the case overview from the organised case and article readings.
 
-The reviewed title is authoritative. The split category is advisory prompt context; the broad wiki
-document type remains model-selected. Returned citations are validated against the supplied block
-IDs before any wiki is changed.
+The small ontology consists of case, document, party, event, topic, and optional asset or
+location articles. Cited prose distinguishes documented accounts, synthesis and questions.
+The model chooses useful article titles, sections, highlights and comparison tables. Atomic
+assertions and domain relationship extraction are not prerequisites for a normal build.
+See [the case wiki guide](case-wiki.md) for promotion rules and reading budgets.
 
-Document checkpoints are keyed by source hash, manifest metadata, model, document identity, and
-preprocessing schema. The synthesis checkpoint is keyed by the ordered document records and model.
-Changed inputs therefore invalidate only the necessary work.
+Every original source block remains stored and searchable. Article retrieval can therefore
+recover details left out of document briefs. Model outputs may cite only references supplied
+to their particular call. Structural validation checks references and table shapes; a separate
+article review examines semantic support, without claiming to prove correctness.
+
+The reviewed document title remains authoritative and the split category remains advisory.
+Large inputs are read and consolidated in bounded batches. An oversized reading unit or
+outline fails explicitly rather than silently truncating the case.
+
+Document checkpoints identify source bytes, manifest metadata, source blocks, reader model
+and preprocessing version. Editorial calls have independent checkpoints keyed by input,
+references, instructions, editorial version and model. Unchanged article inputs reuse prior
+writing and review work. Whole-case fingerprints include source hashes, so changes outside
+briefs still trigger case organisation. Existing graph extractors remain supported only for
+explicit legacy callers; normal builds do not call them.
 
 ## Wiki rendering
 
-`WikiBuilder` renders a compact fixed structure:
+`WikiBuilder` renders navigation pages and selected case articles:
 
 ```text
 wiki/
   index.md
   concepts/
     claim-documents.md
+    claim-topics.md
+    claim-changes.md
     claim-issues.md
     claim-parties.md
     claim-timeline.md
+  articles/
   sources/
   summaries/
+  notes/
 raw/
+  editorial/state.json
   documents/
   originals/
   pdf-maps/
 ```
 
+Saved editorial state preserves article identities separately from their titles. The latest
+source fingerprints and synthesis also produce a recent-changes page. Personal notes are
+kept separately from generated prose, preserved during publication under a short shared lock,
+and excluded from original-evidence research. Article cleanup only removes managed pages.
+
 The current preprocessed document list is the authority for managed source, summary, raw document,
-original PDF, and PDF-map cleanup. There is no second wiki build-state registry. Broken wiki links
-are checked before a successful result is returned.
+original PDF, and PDF-map cleanup. There is no second wiki build-state registry. A small
+`.claim2wiki/claim-identity.json` reservation prevents distinct claim IDs that normalize to the same
+directory name from replacing one another. Older vaults are checked against their index metadata
+or preprocessing checkpoints before that reservation is created.
+
+Rendering and managed-file cleanup run in a temporary copy of the vault. After its links validate,
+the existing vault is moved to a backup and the replacement is published. A publication failure
+restores the backup; if restoration also fails, the error identifies the preserved backup path.
+Checkpoints from completed preprocessing remain available after rendering failures. Staging needs
+temporary disk space for another copy of the vault. The directory swap uses two renames, so a
+process termination between them may require restoring the preserved backup manually.
 
 Normal CLI builds remain under `wikis/`. Uploaded private vaults live under
 `.claim2wiki/vaults/`; discovery presents both collections.
@@ -170,18 +209,23 @@ document-level progress and preserved failure state.
 
 An export ZIP contains the completed wiki and, for uploaded claims, its workspace material:
 original combined PDF, reviewed manifest, split documents, OCR derivatives, and relevant state.
-The bundle manifest records hashes and paths.
+The bundle manifest records hashes and paths. Editorial state and personal notes are included;
+editorial identities and references between articles are validated on import. Legacy evidence
+graphs are also included and validated when present. Bundles without either remain readable.
 
 Import validates archive size, member count, normalized paths, declared hashes, claim identity,
-and destination containment before installation. Existing unrelated claims and vaults are never
-overwritten. These checks are trust-boundary code and intentionally remain explicit.
+and destination containment before installation. Dot segments, repeated separators, Windows path
+aliases, and duplicate destinations are rejected. Wiki Markdown must decode as UTF-8 before any
+files are installed. Discovery logs and skips unreadable existing vaults so other claims remain
+accessible. Existing unrelated claims and vaults are never overwritten. These checks are
+trust-boundary code and intentionally remain explicit.
 
 ## Wiki research
 
 Research is read-only and bounded:
 
 1. plan a limited set of lexical queries;
-2. search navigation pages and exact source blocks;
+2. search navigation pages, case articles and exact source blocks;
 3. extract findings citing only retrieved block references;
 4. perform at most the configured follow-up gap searches; and
 5. write an answer or report citing only validated findings.

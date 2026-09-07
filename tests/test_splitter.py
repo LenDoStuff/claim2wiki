@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,6 +10,8 @@ import pytest
 import yaml
 
 from claim2wiki.ai import AzureVisionSettings, NimSettings
+from claim2wiki.claims.models import LocalClaimError
+from claim2wiki.claims.sources import _extract_pdf
 from claim2wiki.splitter import (
     ReviewedDocument,
     SplitConfig,
@@ -20,6 +23,78 @@ from claim2wiki.splitter import (
 )
 from claim2wiki.splitter.detection import reconcile_batch_boundary
 from claim2wiki.splitter.models import PageDecision
+from claim2wiki.splitter.pdf import requires_ocr, validate_ocr_output
+
+
+def _mixed_pdf(tmp_path: Path) -> Path:
+    text, scan, combined = (tmp_path / name for name in ("text.pdf", "scan.pdf", "mixed.pdf"))
+    _write_pdf(text, pages=1)
+    _write_image_pdf(scan)
+    with pymupdf.open(text) as pdf, pymupdf.open(scan) as image_pdf:
+        pdf.insert_pdf(image_pdf)
+        pdf.save(combined)
+    return combined
+
+
+def test_partial_ocr_cannot_omit_a_scanned_evidence_page(tmp_path: Path):
+    source = _mixed_pdf(tmp_path)
+    assert requires_ocr(source)
+    with pytest.raises(SplitterError, match=r"page\(s\): 2"):
+        validate_ocr_output(source, source)
+    with pytest.raises(LocalClaimError, match="requires OCR"):
+        _extract_pdf(source, "mixed")
+
+
+def test_ocr_cannot_remove_previously_readable_text(tmp_path: Path):
+    original, damaged = tmp_path / "original.pdf", tmp_path / "damaged.pdf"
+    _write_pdf(original, pages=2)
+    with pymupdf.open(original) as pdf:
+        pdf.delete_page(1)
+        pdf.new_page()
+        pdf.save(damaged)
+    with pytest.raises(SplitterError, match=r"page\(s\): 2"):
+        validate_ocr_output(original, damaged)
+
+
+def test_ocr_allows_an_original_blank_separator_page(tmp_path: Path):
+    source, blank = tmp_path / "source.pdf", tmp_path / "blank.pdf"
+    _write_pdf(source, pages=2)
+    with pymupdf.open(source) as pdf:
+        pdf.new_page()
+        pdf.save(blank)
+    validate_ocr_output(blank, blank)
+
+
+def test_legacy_review_checkpoint_with_missing_ocr_text_is_reprocessed(monkeypatch, tmp_path):
+    source = _mixed_pdf(tmp_path)
+    runtime = tmp_path / "runtime"
+    result = split_claim_pdf(
+        source, runtime, _settings(), client=SimpleNamespace(responses=_FakeResponses())
+    )
+
+    def incomplete(_client, original, target, **kwargs):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(original, target)
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr("claim2wiki.splitter.review.validate_ocr_output", lambda *args: None)
+        legacy.setattr("claim2wiki.splitter.review.create_searchable_pdf", incomplete)
+        materialize_reviewed_split(result, default_review(result), runtime, ocr_client=object())
+
+    calls = []
+
+    def complete(_client, original, target, **kwargs):
+        calls.append(original)
+        _write_pdf(target, pages=2)
+
+    monkeypatch.setattr("claim2wiki.splitter.review.create_searchable_pdf", complete)
+    repaired = materialize_reviewed_split(
+        result, default_review(result), runtime, ocr_client=object()
+    )
+    assert len(calls) == 1
+    assert not requires_ocr(repaired.documents[0].path)
+    extraction = _extract_pdf(repaired.documents[0].path, "repaired")
+    assert {rect.page for block in extraction.blocks for rect in block.pdf_rects} == {1, 2}
 
 
 def _write_pdf(path: Path, pages: int = 4) -> None:

@@ -51,7 +51,7 @@ def build_research_index(vault: WikiVault) -> ResearchIndex:
             source_refs=source_refs_in_markdown(vault, page, fragment),
         )
         for page in vault.pages
-        if page.section in {"overview", "concepts", "summaries"}
+        if page.section in {"overview", "concepts", "articles", "entities", "summaries"}
         for index, fragment in enumerate(_fragments(page))
     )
     blocks = tuple(

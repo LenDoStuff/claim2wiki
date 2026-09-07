@@ -181,7 +181,7 @@ See the [[concepts/claim-timeline|timeline]].
     assert app.selectbox[0].value == "claim-v2-demo"
     assert app.selectbox[0].options == ["Claim DEMO-1", "other-demo"]
     assert [title.value for title in app.title] == ["Demo Claim"]
-    assert app.text_input[0].label == "Search this wiki"
+    assert app.text_input[0].label == "Search this case"
 
     app.text_input[0].set_value("workplace injury").run()
     assert any("Claim Timeline" in markdown.value for markdown in app.markdown)

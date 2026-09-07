@@ -7,6 +7,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
+from claim2wiki.claims.evidence import resolve_document_evidence
 from claim2wiki.claims.manifests import load_local_manifest
 from claim2wiki.claims.models import (
     BriefEvent,
@@ -19,15 +20,126 @@ from claim2wiki.claims.models import (
     PartyKind,
     PromotedEventDraft,
     PromotedPartyDraft,
+    SourceBlock,
 )
-from claim2wiki.claims.preprocess import LocalClaimPreprocessor
 from claim2wiki.claims.sources import (
     PDF_SOURCE_MAP_VERSION,
     _extract_pdf,
     convert_local_document,
     create_source_blocks,
 )
-from claim2wiki.claims.synthesis import _remap_citations, resolve_claim_synthesis
+from claim2wiki.claims.synthesis import (
+    NimClaimSynthesizer,
+    NimDocumentBriefExtractor,
+    _remap_citations,
+    resolve_claim_synthesis,
+)
+from tests.fakes import FakeEvidenceExtractor, make_preprocessor
+
+
+@pytest.mark.parametrize("reference", ["D001-B0001", "D001-B0002", "D001-B0003"])
+def test_synthesis_receives_evidence_omitted_from_briefs(tmp_path: Path, reference):
+    (tmp_path / "report.txt").write_text("Included evidence.\n\nOmitted detail.", encoding="utf-8")
+    manifest = load_local_manifest(_manifest(tmp_path, ["report.txt"]), "CLM-CITATIONS")
+    processed = make_preprocessor(
+        tmp_path / "runtime", FakeDocumentExtractor(), FakeSynthesizer()
+    ).preprocess(manifest)
+
+    class Client:
+        model = "fake/model"
+
+        def parse(self, **kwargs):
+            assert "D001-B0001" in kwargs["user"]
+            assert "D001-B0002" in kwargs["user"]
+            assert "Omitted detail." in kwargs["user"]
+            assert "Omitted detail." not in processed.documents[0].record.brief.model_dump_json()
+            return ClaimSynthesisDraft(
+                overview=[CitedStatement(text="Claim.", citations=[reference])]
+            )
+
+    synthesizer = NimClaimSynthesizer(Client())
+    if reference == "D001-B0003":
+        with pytest.raises(LocalClaimError, match="unknown evidence reference"):
+            synthesizer(claim_id=manifest.claim_id, documents=processed.documents)
+    else:
+        draft = synthesizer(claim_id=manifest.claim_id, documents=processed.documents)
+        assert draft.overview[0].citations == [
+            processed.documents[0].record.source_block_ids[int(reference[-1]) - 1]
+        ]
+
+
+def test_preprocessor_allows_synthesis_to_revisit_unselected_source_blocks(tmp_path: Path):
+    (tmp_path / "report.txt").write_text("Included evidence.\n\nOmitted detail.", encoding="utf-8")
+    manifest = load_local_manifest(_manifest(tmp_path, ["report.txt"]), "CLM-CITATIONS")
+
+    class InvalidSynthesizer(FakeSynthesizer):
+        def __call__(self, **kwargs):
+            draft = super().__call__(**kwargs)
+            draft.overview[0].citations = [kwargs["documents"][0].record.source_block_ids[1]]
+            return draft
+
+    preprocessor = make_preprocessor(
+        tmp_path / "runtime", FakeDocumentExtractor(), InvalidSynthesizer(),
+        evidence_extractor=FakeEvidenceExtractor(first_only=True),
+    )
+    result = preprocessor.preprocess(manifest)
+    assert result.synthesis.overview[0].citations == [
+        result.documents[0].record.source_block_ids[1]
+    ]
+    assert (tmp_path / "runtime" / "claim-synthesis.json").exists()
+
+
+def test_legacy_synthesis_checkpoint_is_rebuilt(tmp_path: Path):
+    (tmp_path / "report.txt").write_text("Claim evidence.", encoding="utf-8")
+    manifest = load_local_manifest(_manifest(tmp_path, ["report.txt"]), "CLM-LEGACY")
+    extractor, synthesizer = FakeDocumentExtractor(), FakeSynthesizer()
+    preprocessor = make_preprocessor(tmp_path / "runtime", extractor, synthesizer)
+    preprocessor.preprocess(manifest)
+    path = tmp_path / "runtime" / "claim-synthesis.json"
+    checkpoint = json.loads(path.read_text(encoding="utf-8"))
+    checkpoint["schema_version"] = 5
+    checkpoint["synthesis"]["overview"][0]["text"] = "Old synthesis with collapsed events."
+    path.write_text(json.dumps(checkpoint), encoding="utf-8")
+
+    updated = preprocessor.preprocess(manifest)
+    assert len(extractor.calls) == 1
+    assert len(synthesizer.calls) == 2
+    assert updated.synthesis.overview[0].text != "Old synthesis with collapsed events."
+
+
+def test_event_consolidation_preserves_dates_and_different_accounts():
+    events = [
+        PromotedEventDraft(
+            canonical_label="Site inspection", date="2026-01-01",
+            significance="Initial inspection.", citations=["b1"],
+        ),
+        PromotedEventDraft(
+            canonical_label="Site inspection", date="2026-02-01",
+            significance="New damage found.", citations=["b2"],
+        ),
+        PromotedEventDraft(
+            canonical_label="Site inspection", date="2026-02-01",
+            significance="Inspector disputes the new damage.", citations=["b3"],
+        ),
+    ]
+    draft = ClaimSynthesisDraft(
+        overview=[CitedStatement(text="Claim.", citations=["b1"])],
+        timeline=[*events, events[0].model_copy(update={"citations": ["b4"]})],
+    )
+    resolved = resolve_claim_synthesis("CLM-EVENTS", draft, {"b1", "b2", "b3", "b4"})
+    assert len(resolved.timeline) == 3
+    assert [(event.date, event.significance) for event in resolved.timeline] == [
+        (event.date, event.significance) for event in events
+    ]
+    assert resolved.timeline[0].citations == ["b1", "b4"]
+    assert len({event.event_id for event in resolved.timeline}) == 3
+    reversed_draft = draft.model_copy(update={"timeline": list(reversed(draft.timeline))})
+    reversed_result = resolve_claim_synthesis(
+        "CLM-EVENTS", reversed_draft, {"b1", "b2", "b3", "b4"}
+    )
+    assert {event.event_id for event in resolved.timeline} == {
+        event.event_id for event in reversed_result.timeline
+    }
 
 
 def _write_text_pdf(path: Path) -> None:
@@ -167,7 +279,7 @@ def test_pdf_with_insufficient_extractable_text_requires_ocr(tmp_path: Path):
     pdf.close()
     manifest = load_local_manifest(_manifest(tmp_path, ["scan.pdf"]), "claim")
     extractor = FakeDocumentExtractor()
-    preprocessor = LocalClaimPreprocessor(tmp_path / "runtime", extractor, FakeSynthesizer())
+    preprocessor = make_preprocessor(tmp_path / "runtime", extractor, FakeSynthesizer())
 
     with pytest.raises(LocalClaimError, match="requires OCR"):
         preprocessor.preprocess(manifest)
@@ -211,7 +323,7 @@ def test_legacy_pdf_checkpoint_rebuilds_without_invalidating_text_checkpoint(tmp
     manifest_path = _manifest(tmp_path, ["report.pdf", "letter.txt"])
     manifest = load_local_manifest(manifest_path, "CLM-PDF")
     extractor = FakeDocumentExtractor()
-    preprocessor = LocalClaimPreprocessor(
+    preprocessor = make_preprocessor(
         tmp_path / "runtime", extractor, FakeSynthesizer()
     )
 
@@ -246,7 +358,8 @@ class FakeDocumentExtractor:
     def __init__(self):
         self.calls: list[tuple[str, tuple[str, ...], int]] = []
 
-    def __call__(self, *, claim_id, document, blocks):
+    def __call__(self, *, claim_id, document, evidence):
+        blocks = [SourceBlock(block.id, block.text) for block in evidence.blocks]
         self.calls.append(
             (document.relative_path, tuple(block.block_id for block in blocks), len(blocks))
         )
@@ -338,7 +451,7 @@ def test_preprocessor_reads_each_whole_document_once_and_reuses_checkpoints(tmp_
     manifest = load_local_manifest(_manifest(tmp_path, ["report.txt", "letter.txt"]), "CLM-7")
     extractor = FakeDocumentExtractor()
     synthesizer = FakeSynthesizer()
-    preprocessor = LocalClaimPreprocessor(tmp_path / "runtime", extractor, synthesizer)
+    preprocessor = make_preprocessor(tmp_path / "runtime", extractor, synthesizer)
 
     first = preprocessor.preprocess(manifest)
     second = preprocessor.preprocess(manifest)
@@ -372,7 +485,7 @@ def test_reviewed_title_is_authoritative_and_invalidates_document_checkpoint(tmp
         encoding="utf-8",
     )
     extractor = FakeDocumentExtractor()
-    preprocessor = LocalClaimPreprocessor(
+    preprocessor = make_preprocessor(
         tmp_path / "runtime",
         extractor,
         FakeSynthesizer(),
@@ -404,7 +517,7 @@ def test_changed_document_rebuilds_one_brief_and_the_claim_synthesis(tmp_path: P
     manifest = load_local_manifest(manifest_path, "CLM-8")
     extractor = FakeDocumentExtractor()
     synthesizer = FakeSynthesizer()
-    preprocessor = LocalClaimPreprocessor(tmp_path / "runtime", extractor, synthesizer)
+    preprocessor = make_preprocessor(tmp_path / "runtime", extractor, synthesizer)
     preprocessor.preprocess(manifest)
 
     report.write_text("John Smith reported an accident and new evidence.", encoding="utf-8")
@@ -462,7 +575,7 @@ def test_invalid_document_citation_stops_before_claim_synthesis(tmp_path: Path):
             return brief
 
     synthesizer = FakeSynthesizer()
-    preprocessor = LocalClaimPreprocessor(tmp_path / "runtime", InvalidExtractor(), synthesizer)
+    preprocessor = make_preprocessor(tmp_path / "runtime", InvalidExtractor(), synthesizer)
 
     with pytest.raises(LocalClaimError, match="unknown blocks"):
         preprocessor.preprocess(manifest)
@@ -503,3 +616,42 @@ def test_model_citation_ranges_expand_to_exact_source_blocks():
         "src-report-s003",
         "src-report-s004",
     ]
+
+
+def test_document_brief_retries_invalid_model_citations(tmp_path: Path):
+    (tmp_path / "report.txt").write_text("Evidence.", encoding="utf-8")
+    manifest = load_local_manifest(
+        _manifest(tmp_path, ["report.txt"]), "CLM-RETRY"
+    )
+
+    class Client:
+        model = "test-model"
+
+        def __init__(self):
+            self.calls = 0
+
+        def parse(self, **_kwargs):
+            self.calls += 1
+            citation = "invalid" if self.calls == 1 else "B0001"
+            return DocumentBrief(
+                document_type=ClaimDocumentType.EVIDENCE,
+                title="Report",
+                summary=[CitedStatement(text="Evidence", citations=[citation])],
+            )
+
+    client = Client()
+    blocks = [SourceBlock(block_id="src-report-s001", text="Evidence.")]
+    extractor = FakeEvidenceExtractor()
+    evidence = resolve_document_evidence(
+        extractor(claim_id=manifest.claim_id, document=manifest.documents[0], blocks=blocks),
+        claim_id=manifest.claim_id, document=manifest.documents[0], source_hash="a" * 64,
+        model=extractor.model, blocks=blocks,
+    )
+    brief = NimDocumentBriefExtractor(client)(
+        claim_id=manifest.claim_id,
+        document=manifest.documents[0],
+        evidence=evidence,
+    )
+
+    assert client.calls == 2
+    assert brief.summary[0].citations == ["src-report-s001"]

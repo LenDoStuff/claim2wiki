@@ -65,6 +65,12 @@ def _export_workspace_bundle(
         if not viewer_map.is_file():
             raise ClaimBundleError(f"Wiki PDF coordinate map is missing: {document.path.name}")
     _add_tree(files, vault_root / "wiki", "vault/wiki", suffix=".md")
+    state_path = vault_root / "raw" / "editorial" / "state.json"
+    if state_path.is_file():
+        files["vault/raw/editorial/state.json"] = state_path
+    graph_path = vault_root / "raw" / "evidence" / "graph.json"
+    if graph_path.is_file():
+        files["vault/raw/evidence/graph.json"] = graph_path
     _add_tree(
         files,
         vault_root / "raw" / "pdf-maps",
@@ -95,6 +101,12 @@ def export_claim_bundle(project_root: Path, wiki_name: str) -> Path:
     vault_root = _vault_for_wiki(project_root, wiki_name)
     files: dict[str, Path] = {}
     _add_tree(files, vault_root / "wiki", "vault/wiki")
+    state_path = vault_root / "raw" / "editorial" / "state.json"
+    if state_path.is_file():
+        files["vault/raw/editorial/state.json"] = state_path
+    graph_path = vault_root / "raw" / "evidence" / "graph.json"
+    if graph_path.is_file():
+        files["vault/raw/evidence/graph.json"] = graph_path
     _add_tree(
         files,
         vault_root / "raw" / "originals",

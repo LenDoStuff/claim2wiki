@@ -45,7 +45,11 @@ class WikiPage:
 
     @property
     def search_text(self) -> str:
-        return "\n".join((self.title, self.description, self.body)).casefold()
+        aliases = self.metadata.get("aliases", [])
+        alias_text = " ".join(item for item in aliases if isinstance(item, str)) if isinstance(
+            aliases, list
+        ) else ""
+        return "\n".join((self.title, alias_text, self.description, self.body)).casefold()
 
 
 @dataclass(frozen=True)

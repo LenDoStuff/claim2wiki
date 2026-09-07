@@ -28,6 +28,8 @@ def find_broken_wikilinks(wiki_dir: Path) -> list[str]:
     broken: list[str] = []
     for page in sorted(wiki_dir.rglob("*.md")):
         relative = page.relative_to(wiki_dir).as_posix()
+        if relative.startswith("notes/"):
+            continue
         current_target = page.relative_to(wiki_dir).with_suffix("").as_posix()
         text = page.read_text(encoding="utf-8")
         for match in _WIKILINK_RE.finditer(text):

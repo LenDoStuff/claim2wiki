@@ -77,11 +77,12 @@ def _split_target(raw_target: str) -> tuple[str, str | None]:
     return target.strip(), fragment.strip() if separator and fragment.strip() else None
 
 
-def internal_link_html(label: str, route: str) -> str:
+def internal_link_html(label: str, route: str, *, preview: str | None = None) -> str:
     """Render a validated internal route without Streamlit's forced new-tab target."""
 
+    tooltip = f' title="{html.escape(preview, quote=True)}"' if preview else ""
     return (
-        f'<a class="wiki-link" href="{html.escape(route, quote=True)}" target="_self">'
+        f'<a class="wiki-link" href="{html.escape(route, quote=True)}" target="_self"{tooltip}>'
         f"{html.escape(label)}</a>"
     )
 
@@ -94,11 +95,15 @@ def _unavailable(label: str, target: str) -> str:
 
 
 def _source_citation_label(page: WikiPage, fragment: str) -> str:
-    source_name = _source_filename(page.path, page.metadata)
+    source_name = page.metadata.get("source_title") or _source_filename(page.path, page.metadata)
     block_id = fragment.removeprefix("^")
+    if page.pdf_source:
+        pages = sorted({rect.page for rect in page.pdf_source.blocks.get(block_id, ())})
+        if pages:
+            return f"{source_name}, p. {', '.join(map(str, pages))}"
     sentence_match = re.search(r"(?:^|-)s(\d+)$", block_id)
     block_label = f"s{sentence_match.group(1)}" if sentence_match else block_id
-    return f"{source_name} \\u00b7 block {block_label}"
+    return f"{source_name} · passage {block_label}"
 
 
 def render_wiki_markdown(
@@ -108,6 +113,9 @@ def render_wiki_markdown(
     active_block: str | None = None,
 ) -> str:
     """Translate wiki navigation into safe, shareable Streamlit routes."""
+    from claim2wiki.wiki.evidence import parse_source_blocks
+
+    source_previews: dict[str, dict[str, str]] = {}
 
     def replace_wikilink(match: re.Match[str]) -> str:
         inner = match.group(1).strip()
@@ -121,7 +129,14 @@ def render_wiki_markdown(
         if not label and fragment and linked_page.section == "sources":
             display = _source_citation_label(linked_page, fragment)
         destination = build_page_url(vault.name, linked_page.target, fragment)
-        return internal_link_html(display, destination)
+        preview = None
+        if fragment and linked_page.section == "sources":
+            if linked_page.target not in source_previews:
+                source_previews[linked_page.target] = {
+                    block.block_id: block.text for block in parse_source_blocks(linked_page)
+                }
+            preview = source_previews[linked_page.target].get(fragment.removeprefix("^"))
+        return internal_link_html(display, destination, preview=preview[:700] if preview else None)
 
     rendered = _WIKILINK_RE.sub(replace_wikilink, page.article_body)
 
